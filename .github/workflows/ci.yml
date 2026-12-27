@@ -1,0 +1,29 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd=pg_isready --health-interval=5s --health-retries=10
+    env:
+      RAILS_ENV: test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/kiosk_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with: { bundler-cache: true }
+      - run: bin/rails db:prepare
+      - run: bundle exec rspec
+      - run: bundle exec rspec device/spec
+      - run: bundle exec rubocop
+      - run: bundle exec brakeman --no-pager
+      - run: shellcheck --severity=error device/install.sh device/agent/bin/kiosk-drivers iso/*.sh
