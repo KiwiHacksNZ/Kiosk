@@ -1,0 +1,26 @@
+# What Orchard sets up for this app. It reads this when the app is created and on
+# every push it deploys. The shared variables have to exist first: docs/deploy.md
+apiVersion: score.dev/v1b1
+metadata:
+  name: kiosk
+  annotations:
+    # Running more than one copy is untested.
+    orchard.my/replicas: "1"
+containers:
+  kiosk:
+    image: .
+    variables:
+      APP_URL: ${{shared.KIOSK_APP_URL}}
+      SECRET_KEY_BASE: ${{shared.KIOSK_SECRET_KEY_BASE}}
+      KIWIHACKS_CLIENT_ID: ${{shared.KIOSK_KIWIHACKS_CLIENT_ID}}
+      KIWIHACKS_CLIENT_SECRET: ${{shared.KIOSK_KIWIHACKS_CLIENT_SECRET}}
+      ADMIN_EMAILS: ${{shared.ADMIN_EMAILS}}
+      DATABASE_URL: ${resources.kiosk.connection_string}
+service:
+  ports:
+    web:
+      port: 8080
+      targetPort: 8080
+resources:
+  kiosk:
+    type: postgres

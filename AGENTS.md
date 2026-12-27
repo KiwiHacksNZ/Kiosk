@@ -29,6 +29,7 @@ does; `docs/architecture.md` says how it fits together.
 | `device/install.sh` | What the one-line install runs, on Debian 13, as root |
 | `device/agent/` | What runs on a kiosk |
 | `iso/` | The USB installer |
+| `score.yaml` | What Orchard sets up. A new required variable goes here too. Names only, never values |
 | `docs/` | Feature and deployment documentation |
 
 ## Commands

@@ -60,32 +60,48 @@ of storage.
 Turn on backups if your Orchard has S3 storage set up. The database holds everything:
 settings, people, the kiosks' logins and the activity log.
 
-## 3. The app
+## 3. The shared variables
 
-1. **New app > GitHub repository**, `KiwiHacksNZ/Kiosk`, branch `main`.
-2. Build with the **Dockerfile**.
-3. Variables. Mark the two secrets as secret:
+`score.yaml` tells Orchard what the app needs: its port, its database and where each variable
+comes from. The values live in Orchard, never in this repository.
 
-   | | |
-   |---|---|
-   | `APP_URL` | `https://kiosk.example.com`, exactly, with no slash at the end |
-   | `SECRET_KEY_BASE` | The secret from above |
-   | `KIWIHACKS_CLIENT_ID` | |
-   | `KIWIHACKS_CLIENT_SECRET` | |
-   | `ADMIN_EMAILS` | Your KiwiHacks account's address. Separate several with commas |
+In the project, open **Variables**, pick the same environment as the database, and add these under
+**Shared variables**:
 
-4. **Use a resource**, and pick the `kiosk` database. This adds `DATABASE_URL`.
-5. Networking: port **8080**, reach **Public link**. Not "Private link": that asks for an
+| | |
+|---|---|
+| `KIOSK_APP_URL` | `https://kiosk.example.com`, exactly, with no slash at the end |
+| `KIOSK_SECRET_KEY_BASE` | The secret from above. Mark it as secret |
+| `KIOSK_KIWIHACKS_CLIENT_ID` | |
+| `KIOSK_KIWIHACKS_CLIENT_SECRET` | Mark it as secret |
+| `ADMIN_EMAILS` | Your KiwiHacks account's address. Separate several with commas |
+
+Do this and make the database before the app. `score.yaml` connects to a database named `kiosk`, and
+if there is none Orchard makes one of its default size.
+
+## 4. The app
+
+1. **New app > GitHub repository**, `KiwiHacksNZ/Kiosk`, branch `main`, named `kiosk`. The form
+   should show that it found `score.yaml`.
+2. Build with the **Dockerfile**. Leave the variables empty.
+3. Networking: port **8080**, reach **Public link**. Not "Private link": that asks for an
    Orchard sign-in, which a kiosk cannot do.
-6. Resources: 512 MB of memory, half a CPU, **one replica**.
-7. **Deploy.**
+4. Resources: 512 MB of memory, half a CPU, one replica.
+5. **Deploy.**
 
-Then, in the app:
+The app's **Variables** should now list six, all of them references, including `DATABASE_URL`. If
+they are missing, add them by hand from `score.yaml`, with **Use a resource** for `DATABASE_URL`.
+
+Then, because `score.yaml` does not cover them:
 
 - **Network > Domains > Add domain:** `kiosk.example.com`, port 8080, protection **None**.
 - **Settings > Health checks:** HTTP, path `/up`, port 8080, with the startup check on.
 - **Settings > Deploy behavior:** turn on auto-deploy for `main` if you want each push to go
   live. It needs Orchard's GitHub App on the repository.
+
+With auto-deploy, a push also applies changes to `score.yaml`. On Orchard servers with
+[this bug](https://github.com/hackclub/orchard/issues/83) that only happens if the account that made
+the app has an `externalAuthId`, which `/apiv1/auth/me` on your Orchard shows.
 
 ### The same with the CLI
 
@@ -96,12 +112,14 @@ orchard use project kiosk
 
 orchard db create --name kiosk --pg-major 17 --storage 5Gi --wait
 
-# kiosk.env holds the five variables above, one KEY=value per line. Do not commit it.
-# The first start fails, because it has no database until the next command.
+# shared.env and secret.env hold the variables above, one KEY=value per line. Do not commit them.
+orchard env vars set --file shared.env
+orchard env vars set --file secret.env --secret
+
 orchard deploy create --github KiwiHacksNZ/Kiosk#main --name kiosk \
-  --port 8080 --memory 512Mi --cpu 500 --env-file kiosk.env
-orchard deploy list                                  # shows the app's ID
-orchard deploy bindings add APP_ID --database kiosk  # adds DATABASE_URL
+  --port 8080 --memory 512Mi --cpu 500 --wait
+orchard deploy list            # shows the app's ID
+orchard deploy env get APP_ID  # shows the six references
 
 orchard deploy health-check set APP_ID --enabled --type http --path /up --port 8080 --startup
 orchard domain create --deployment APP_ID --host kiosk.example.com --service-port 8080
@@ -110,7 +128,7 @@ orchard domain protection set DOMAIN_ID --mode none
 orchard logs APP_ID -f
 ```
 
-## 4. Check it
+## 5. Check it
 
 ```sh
 curl -i https://kiosk.example.com/up                      # 200
@@ -120,7 +138,7 @@ curl -s https://kiosk.example.com/install | grep SERVER=  # SERVER="https://kios
 If either shows a sign-in page or a challenge, the domain is still protected, by Orchard or by
 Cloudflare. Then open the address and sign in. You should be an admin.
 
-## 5. The first kiosk
+## 6. The first kiosk
 
 1. **Add kiosk** and note the code.
 2. On a Debian 13 machine without a desktop, as root:
@@ -146,7 +164,7 @@ make a backup before a big update: `orchard db backup create DB_ID --wait`.
 
 | | |
 |---|---|
-| The app will not start | Read its logs. Usually `DATABASE_URL` is missing or another variable is empty |
+| The app will not start | Read its logs. Usually a shared variable is missing or misspelt, or `DATABASE_URL` is missing |
 | "Blocked host", or 403 on every page | `APP_URL` is not exactly the address you opened |
 | Sign-in fails | The redirect address does not match, or the client ID or secret is wrong |
 | "No access" after signing in | Your address is not in `ADMIN_EMAILS`. Fix it and sign in again |
