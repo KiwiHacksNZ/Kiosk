@@ -122,26 +122,46 @@ const tests = {
     setTimeout(() => audio.close(), 1200);
     $("#heard").textContent = "Playing three notes.";
   },
-  async camera() {
-    const video = $("video");
-    try {
-      video.srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
-      video.hidden = false;
-      $("#heard").textContent = "This picture stays on the kiosk.";
-    } catch (error) {
-      $("#heard").textContent = error.name === "NotFoundError" ? "No camera found." : "The camera is switched off or in use.";
-    }
-  },
+  camera() { showCamera(); },
 };
+
+let showing; // Which press the picture belongs to: a camera can take seconds to start.
 const stopCamera = () => {
   const video = $("video");
+  showing = null;
   video.srcObject?.getTracks().forEach((track) => track.stop());
   video.srcObject = null;
   video.hidden = true;
 };
+const showCamera = async (id) => {
+  stopCamera();
+  const press = showing = {}, video = $("video");
+  $("#heard").textContent = "Starting the camera…";
+  let message = "This picture stays on the kiosk.";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: id ? { deviceId: { exact: id } } : true });
+    if (showing !== press) return stream.getTracks().forEach((track) => track.stop());
+    video.srcObject = stream;
+    video.hidden = false;
+    id = stream.getVideoTracks()[0].getSettings().deviceId;
+  } catch (error) {
+    message = ["NotFoundError", "OverconstrainedError"].includes(error.name) ? "No camera found." : "The camera is switched off or in use.";
+  }
+  // Listed even when one fails, so that the others can still be tried.
+  const found = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "videoinput");
+  if (showing !== press) return;
+  $("#heard").textContent = message;
+  $("#cameras").replaceChildren(...(found.length > 1 ? found : []).map((device, index) => {
+    const button = document.createElement("button");
+    button.textContent = device.label || `Camera ${index + 1}`;
+    button.setAttribute("aria-pressed", device.deviceId === id);
+    button.onclick = () => showCamera(device.deviceId);
+    return button;
+  }));
+};
 
 if ($("#menu")) {
-  const open = { wifi: scan, levels: readLevels, details: refresh, tests: () => { $("#heard").textContent = ""; tests.touch(); } };
+  const open = { wifi: scan, levels: readLevels, details: refresh, tests: () => { $("#heard").textContent = ""; $("#cameras").replaceChildren(); tests.touch(); } };
   document.querySelectorAll("[data-show]").forEach((button) => {
     button.onclick = () => { stopCamera(); show(button.dataset.show); open[button.dataset.show]?.(); };
   });

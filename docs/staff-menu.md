@@ -6,7 +6,9 @@ A page on the kiosk itself for when something needs fixing in person:
 - Joining a different Wi-Fi network
 - Brightness and volume. Changes take effect at once, with or without a network, and
   become that kiosk's own setting on the dashboard once it can be told
-- Testing the touchscreen, keyboard and trackpad
+- Testing the touchscreen, trackpad, speakers and cameras. With more than one camera,
+  **Show the camera** gives a button for each. Cameras turned off in the settings are
+  not listed
 - Restarting the browser, restarting the device, powering off
 
 There is no PIN and no hidden gesture, so nothing is there for the public to find.

@@ -43,4 +43,7 @@ input[type="range"] { grid-column: 1 / -1; padding: 0; border: 0; background: no
 #log { margin: 0; padding: 12px; max-height: 24vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, monospace; background: #fff; border-radius: 12px; }
 canvas, video { width: 100%; height: 44vh; background: #fff; border-radius: 15px; touch-action: none; }
 #tests:has(video:not([hidden])) canvas { display: none; }
+#cameras:empty { display: none; }
+#cameras button { overflow-wrap: anywhere; }
+#cameras [aria-pressed="true"] { background: var(--leaf); }
 #heard { min-height: 1.5em; margin: 0; }

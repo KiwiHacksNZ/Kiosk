@@ -70,11 +70,13 @@ follows its group for that setting.
 ### Choosing a camera
 
 Pick from the cameras your kiosks have reported. The numbers after a name, such as
-`(04f2:b6d9)`, tell apart two cameras with the same name. To see which is which, pick
-one, save, then press **View camera** on the kiosk's **Camera** page. If you were already
-viewing, stop for ten seconds first.
+`(04f2:b6d9)`, tell apart two cameras with the same name. To see which is which, open
+the kiosk's [staff menu](staff-menu.md), then **Test the hardware** and **Show the
+camera**, and press each name. From the dashboard, pick one, save, then press **View
+camera** on the kiosk's **Camera** page. If you were already viewing, stop for ten
+seconds first.
 
-- It applies to websites, live viewing and the camera test in the staff menu. Saving a
+- It applies to websites, live viewing and what the staff menu's camera test shows first. Saving a
   different one reloads the page on the kiosk.
 - Set it on a group when its kiosks are the same model. A kiosk without that camera
   uses its first one.

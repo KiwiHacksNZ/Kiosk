@@ -317,3 +317,12 @@ RSpec.describe Kiosk::Controller do
     end
   end
 end
+
+RSpec.describe Kiosk::LocalServer do
+  it "has a place on its pages for everything their script looks up by name" do
+    pages = Dir["#{described_class::WEB}/*.html.erb"].map { |page| File.read(page) }.join
+    wanted = File.read("#{described_class::WEB}/page.js").scan(/\$\("#([\w-]+)/).flatten.uniq
+    expect(wanted).to include "cameras"
+    expect(wanted.reject { |id| pages.include?(%(id="#{id}")) }).to eq []
+  end
+end
