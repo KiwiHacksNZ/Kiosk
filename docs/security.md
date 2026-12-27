@@ -1,0 +1,36 @@
+# What protects a kiosk
+
+| Somebody tries to | |
+|---|---|
+| Leave the site | The browser only loads allowed sites, checked by Chromium's own policy and again by the kiosk software |
+| Close it with Ctrl+W, Alt+F4 and so on | Shortcuts are removed before the browser sees them |
+| Switch to a console, or press Ctrl+Alt+Del | There are no consoles, and those keys do nothing |
+| Plug in a keyboard, mouse or "rubber ducky" | USB devices that type or point are ignored unless allowed |
+| Plug in a USB drive | Only drives with a staff key do anything. They are mounted read-only and out of sight, just long enough to read one small file |
+| Connect over the network | Nothing listens. The firewall refuses everything except ping, and SSH if you kept it |
+| Edit the boot menu | It is locked with a random password that is not kept |
+| Break out through the browser | Chromium runs as a user with no login and no administrative rights, inside its own sandbox |
+| Copy a stolen kiosk's login | Disconnect it on the dashboard and the login stops working. It could only ever act as that one kiosk |
+| Make a staff key from a kiosk or the database | Both hold public keys only |
+
+## The connection
+
+- The kiosk calls the dashboard over HTTPS and keeps one encrypted WebSocket open.
+- It enrols with a one-time code and gets its own token. The dashboard stores only a hash.
+- It accepts a fixed list of instructions. There is no way to send one a shell command.
+- "Update kiosk software" installs what the dashboard serves, as root. **Whoever controls
+  the dashboard's server controls the kiosks**, so look after its deployment.
+
+## What it does not protect against
+
+- **Somebody who can open the case or start another system.** Set a BIOS password and turn
+  off USB booting. The disk is not encrypted, so a removed one can be read, including
+  Wi-Fi passwords and that kiosk's token. Disconnect a stolen kiosk and change the Wi-Fi
+  password if it matters.
+- **Holding the power button**, which switches any computer off.
+- **A copied staff key.** The file is all it takes, so give each an expiry date and revoke
+  lost ones.
+- **What the allowed sites do.** A site that links to a file manager or lets people post
+  things still does on a kiosk.
+- **People looking at previews.** Anyone with the viewer role sees small pictures of the
+  screen.

@@ -1,0 +1,77 @@
+# Settings
+
+Every setting can be given in three places. The most specific one wins:
+
+1. **Global defaults** (admins)
+2. **A group** (its managers)
+3. **One kiosk** (its group's managers)
+
+Each setting shows where its value comes from. Leave it on "inherit" to follow the
+level above. **Reset** on a kiosk clears its own settings; **reset** on a group clears
+the settings of every kiosk in it, so that they all follow the group again.
+
+Changes reach connected kiosks at once, and the rest when they reconnect.
+
+## Browsing
+
+| Setting | Default | |
+|---|---|---|
+| Home page | none | Where the kiosk starts and returns to |
+| Allowed sites | the home page's domain | Domains or paths. See [Locking to a site](dashboard.md#locking-to-a-site) |
+| Launcher | none | Quick links to show as the home screen, instead of the home page |
+| Allow pop-up windows | Off | When off, pop-ups open in the main window. Some sign-in pages need them |
+
+## Inactivity
+
+| Setting | Default | |
+|---|---|---|
+| Return home when nobody is using it | On | |
+| After | 120 seconds | 10 seconds to 24 hours |
+| Clear cookies and logins too | Off | Signs people out of every site on the way home |
+| Reload while idle every | 0 minutes, off | Keeps an unattended display fresh |
+| Turn the display off after | 0 minutes, never | Any touch or key wakes it |
+
+## Input
+
+| Setting | Default | |
+|---|---|---|
+| Touchscreen | On | |
+| Keyboard | On | The built-in one |
+| Trackpad and mouse | On | |
+| USB keyboards and mice | Off | When off, anything plugged in that types or points is ignored, including devices pretending to be keyboards |
+| Blocked shortcuts | see below | One per line. These never reach the browser |
+| On-screen keyboard | Off | Appears when a text field is tapped |
+
+Blocked to begin with: Ctrl+W, Ctrl+Shift+W, Ctrl+F4, Alt+F4, Ctrl+Q, Ctrl+Shift+Q,
+Ctrl+T, Ctrl+Shift+T, Ctrl+N, Ctrl+Shift+N, Shift+Esc, F11, F12, Ctrl+Shift+I,
+Ctrl+Shift+J, Ctrl+Shift+C, Ctrl+U, Ctrl+O, Ctrl+P and Ctrl+S.
+
+If you turn off every kind of input, the display never sleeps, because nothing could
+wake it.
+
+## Camera, sound and display
+
+| Setting | Default | |
+|---|---|---|
+| Camera | On | |
+| Microphone | On | |
+| Speakers | On | |
+| Grant site permissions automatically | On | Allowed sites can use the camera, microphone, location and notifications without asking |
+| Volume | 70% | |
+| Brightness | 80% | 5 to 100% |
+| Low power mode | On | |
+
+## Screens
+
+| Setting | Default |
+|---|---|
+| When paused | Paused |
+| When locked | Locked |
+| On panic | Shut down |
+
+## Monitoring
+
+| Setting | Default | |
+|---|---|---|
+| Take a preview every | 60 seconds | 0 turns previews off |
+| Allow live camera viewing | On | The kiosk shows a notice while somebody is watching |

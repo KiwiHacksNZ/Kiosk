@@ -1,0 +1,108 @@
+# Setting up and looking after kiosks
+
+## What you need
+
+- A 64-bit PC or laptop. The USB installer is for Intel and AMD only.
+- Debian 13 **without a desktop**, or nothing at all if you use the USB installer.
+- A network connection that can reach the dashboard.
+
+Before a kiosk goes out in public, set a BIOS password and turn off USB booting. No
+software can stop somebody who is able to start a different system.
+
+## 1. Get a code
+
+**Add kiosk** on the dashboard. The code has eight characters, works once and lasts
+24 hours. Make another from the kiosk's page if it runs out.
+
+## 2a. On a machine with Debian 13
+
+As root:
+
+```sh
+wget -qO- https://YOUR-HOST/install | bash
+```
+
+or `curl -fsSL https://YOUR-HOST/install | bash`. It asks for the code, installs
+everything and restarts as a kiosk.
+
+Options go after `bash -s --`:
+
+| Option | |
+|---|---|
+| `--code CODE` | Do not ask for the code |
+| `--keep-ssh` | Leave SSH reachable. Otherwise the firewall blocks it |
+| `--no-reboot` | Do not restart at the end |
+| `--update` | Refresh the software on an existing kiosk |
+| `--uninstall` | Give the machine back |
+| `--unattended` | Never ask anything. Used by the USB installer |
+
+The log is `/var/log/kiosk-install.log`.
+
+## 2b. On an empty machine
+
+Build an installer for your dashboard, on Linux with `xorriso`, `cpio`, `gzip`, `curl`,
+`gpg` and `openssl`:
+
+```sh
+iso/build.sh https://YOUR-HOST kiosk.iso
+```
+
+It downloads Debian's own installer, checks Debian's signature, and adds the kiosk
+setup. Write the result to a USB stick with `dd`, balenaEtcher or similar.
+
+Start the machine from the stick, choose the Wi-Fi, and enter the code. **Entering the
+code erases the largest internal disk.** The rest is automatic. The language and time
+zone are New Zealand's; change them in `iso/preseed.cfg`.
+
+The image holds your dashboard's address and no secrets. To offer it on the dashboard,
+host it somewhere and set `KIOSK_ISO_URL`.
+
+## Drivers
+
+Setup finds the graphics, Wi-Fi, sound and touch hardware and installs the firmware
+Debian has for it. The kiosk's page shows what was found. **Detect and install drivers**
+does it again, for instance after changing a part.
+
+The Lenovo 300e (82GK) has a trackpad Linux cannot see because of a mistake in its
+firmware. A correction is installed for that model. It needs **Secure Boot turned off**.
+
+## With no network
+
+- The kiosk keeps its last settings and mode, including shut down, through restarts.
+- A page that cannot be reached is replaced by a "no connection" screen, which goes away
+  by itself once the site answers.
+- Staff keys work, and what is done with them is recorded and sent later.
+- It reconnects by itself.
+
+## Updating
+
+- **Kiosk software:** after you deploy a new dashboard, press **Update kiosk software** on
+  a kiosk, a group or all of them. Try one first. Settings and mode are kept.
+- **Debian and Chromium:** security updates install themselves daily. Chromium uses its
+  new version from the next restart, so restart kiosks now and then.
+
+## Moving, replacing and removing
+
+- **Rename or change group:** the kiosk's **Name and group** tab.
+- **Replace a broken machine:** make a new code on the same kiosk and use it on the new
+  machine. The old one is disconnected and the settings stay.
+- **Disconnect device:** its login stops working and its screen asks for a new code.
+- **Remove kiosk:** the same, and it disappears from the dashboard.
+- **Turn the machine back into plain Debian:** run the installer with `--uninstall`, over
+  SSH if you kept it. Without SSH, reinstall it.
+
+## When something is wrong
+
+| | |
+|---|---|
+| "That code is not valid or has expired" | Codes work once and for 24 hours. Make another |
+| "This machine has a desktop installed" | Start from Debian without a desktop |
+| Stays "Installing" | Look at the machine's screen, then `/var/log/kiosk-install.log` |
+| Offline | Open the staff menu with a USB key and check the Wi-Fi |
+| A page is missing its map, video or sign-in | Add the site it comes from to Allowed sites |
+| A USB keyboard does nothing | That is the default. Allow it under Settings > Input |
+| A USB touchscreen does nothing | Only one present during setup is recognised. Allow USB keyboards and mice, or set the kiosk up again with it plugged in |
+| No trackpad on a Lenovo 300e | Turn off Secure Boot, then Detect and install drivers, then restart |
+| Browser hung | Restart browser. A kiosk also does this itself after 90 seconds |
+
+With SSH kept, `journalctl -u kiosk-agent -u kiosk-browser` has the details.
