@@ -1,0 +1,20 @@
+[Unit]
+Description=Kiosk setup
+After=network-online.target NetworkManager.service systemd-user-sessions.service
+Wants=network-online.target
+Conflicts=getty@tty1.service
+Before=getty@tty1.service
+ConditionPathExists=!/opt/kiosk/current
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kiosk-first-boot
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

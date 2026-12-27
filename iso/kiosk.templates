@@ -1,0 +1,20 @@
+Template: kiosk/code
+Type: string
+Description: Kiosk code:
+ Enter the code shown on the dashboard at ${SERVER}.
+ .
+ WARNING: continuing ERASES this computer's internal disk (${DISK}).
+
+Template: kiosk/problem
+Type: error
+Description: That didn't work
+ ${MESSAGE}
+
+Template: kiosk/no-disk
+Type: error
+Description: No internal disk found
+ The kiosk software needs an internal disk of at least 10 GB.
+
+Template: kiosk/title
+Type: title
+Description: Kiosk setup
