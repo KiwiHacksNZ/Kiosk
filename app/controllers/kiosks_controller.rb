@@ -136,8 +136,6 @@ class KiosksController < ApplicationController
   def camera
     authorize! :operator, @kiosk.group
     raise Forbidden unless @kiosk.effective(:remote_camera)
-
-    audit "kiosk.camera_viewed", kiosk: @kiosk
   end
 
   # The viewer asks for a frame about once a second. Each request also keeps
@@ -146,6 +144,7 @@ class KiosksController < ApplicationController
     authorize! :operator, @kiosk.group
     raise Forbidden unless @kiosk.effective(:remote_camera)
 
+    audit_camera_viewing
     DeviceChannel.broadcast_to(@kiosk, { type: "camera", seconds: 8 })
     frame = Rails.cache.read(@kiosk.camera_cache_key)
     expires_now
@@ -153,6 +152,14 @@ class KiosksController < ApplicationController
   end
 
   private
+
+  # Noted here rather than when the page opens, because this is what turns the
+  # camera on. Requests close together are one viewing.
+  def audit_camera_viewing
+    viewing = "camera-viewing/#{@kiosk.id}/#{current_user.id}"
+    audit "kiosk.camera_viewed", kiosk: @kiosk unless Rails.cache.exist?(viewing)
+    Rails.cache.write(viewing, true, expires_in: 15.seconds)
+  end
 
   def find_kiosk
     @kiosk = current_user.kiosks_at(:viewer).find(params[:id])

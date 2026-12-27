@@ -32,6 +32,25 @@ RSpec.describe "Pages", type: :request do
     expect(options.find { |option| option["selected"] }.text).to eq "Gone (9:9)"
   end
 
+  it "turns a camera on, and notes it, only once somebody asks to view it" do
+    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+    allow(DeviceChannel).to receive(:broadcast_to)
+    viewings = -> { AuditEvent.where(action: "kiosk.camera_viewed", kiosk: online).count }
+    sign_in_as "admin"
+
+    get camera_kiosk_path(online)
+    expect(response.body).to include("View camera")
+    expect(DeviceChannel).not_to have_received(:broadcast_to).with(online, hash_including(type: "camera"))
+    expect(viewings.call).to eq 0
+
+    3.times { get camera_frame_kiosk_path(online) }
+    expect(DeviceChannel).to have_received(:broadcast_to).with(online, { type: "camera", seconds: 8 }).exactly(3).times
+    expect(viewings.call).to eq 1
+
+    travel(20.seconds) { get camera_frame_kiosk_path(online) }
+    expect(viewings.call).to eq 2
+  end
+
   it "all render for an admin" do
     sign_in_as "admin"
     Command.create!(kiosk: online, kind: "reload", status: "failed", output: "why")

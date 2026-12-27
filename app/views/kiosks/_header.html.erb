@@ -14,7 +14,7 @@
   <% if current_user.can?(:operator, @kiosk.group) %>
     <%= link_to "Screen", live_kiosk_path(@kiosk), "aria-current": ("page" if action_name == "live") %>
     <% if @kiosk.effective(:remote_camera) %>
-      <%= link_to "Camera", camera_kiosk_path(@kiosk), "aria-current": ("page" if action_name == "camera"), data: { turbo_prefetch: false } %>
+      <%= link_to "Camera", camera_kiosk_path(@kiosk), "aria-current": ("page" if action_name == "camera") %>
     <% end %>
   <% end %>
   <% if current_user.can?(:manager, @kiosk.group) %>

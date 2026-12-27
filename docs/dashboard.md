@@ -117,8 +117,8 @@ different from another.
 
 - **Preview:** a small, low-quality picture every 60 seconds. Only the latest is kept.
 - **Full screenshot:** taken when you ask. The last five are kept.
-- **Live camera:** about one picture a second while you have the page open. Never
-  saved. The kiosk shows a notice on its own screen the whole time, and each viewing
+- **Live camera:** press **View camera** to start; opening the page does not. You get
+  about one picture a second until you stop or leave the page. Never saved. The kiosk shows a notice on its own screen the whole time, and each viewing
   is in the activity log. Turn it off under Settings > Monitoring.
   A website can use the same camera at the same time. With more than one camera, choose
   which under [Settings](settings.md#choosing-a-camera).

@@ -66,8 +66,8 @@ wake it.
 
 Pick from the cameras your kiosks have reported. The numbers after a name, such as
 `(04f2:b6d9)`, tell apart two cameras with the same name. To see which is which, pick
-one, save, then open the kiosk's **Camera** page. If that page was already open, close
-it for ten seconds first.
+one, save, then press **View camera** on the kiosk's **Camera** page. If you were already
+viewing, stop for ten seconds first.
 
 - It applies to websites, live viewing and the camera test in the staff menu. Saving a
   different one reloads the page on the kiosk.
