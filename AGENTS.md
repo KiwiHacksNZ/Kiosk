@@ -40,10 +40,12 @@ bundle exec rspec               # the dashboard
 bundle exec rspec device/spec   # the kiosk software, without Rails
 bundle exec rubocop
 bundle exec brakeman --no-pager
+bin/bundler-audit check --update
+bin/importmap audit
 shellcheck --severity=error device/install.sh device/agent/bin/kiosk-drivers iso/*.sh
 ```
 
-All six checks run in CI. Run them before committing.
+All of these checks run in CI. Run them before committing.
 
 ## Rules that are easy to break
 
@@ -51,6 +53,8 @@ All six checks run in CI. Run them before committing.
 
 - Postgres is the only service. Cache and Action Cable use it too. Do not add
   Redis, a job worker, Node or a CSS framework.
+- Everything needs a signed-in person or a kiosk's token. The few addresses that do
+  not are listed in `spec/requests/public_spec.rb`, which fails when a new one appears.
 - Every action on a kiosk checks a level (`authorize! :operator, group`) and
   records itself with `audit`. Look kiosks up through `current_user.kiosks_at`.
 - `mode` is what we asked for; `applied_mode` is what the kiosk confirmed. Never

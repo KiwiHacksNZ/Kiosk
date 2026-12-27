@@ -13,6 +13,24 @@
 | Copy a stolen kiosk's login | Disconnect it on the dashboard and the login stops working. It could only ever act as that one kiosk |
 | Make a staff key from a kiosk or the database | Both hold public keys only |
 
+## Getting into the dashboard
+
+Every page and action needs somebody signed in with KiwiHacks **and** given a role. Every
+kiosk address needs that kiosk's own token. Only these are open to anyone:
+
+| Address | |
+|---|---|
+| `/sign-in`, `/auth/kiwihacks/callback`, `/sign-out` | Signing in and out |
+| `/install`, `/install/agent.tar.gz` | The installer and kiosk software. The same code is public on GitHub, and holds no secrets |
+| `/device/enroll` | Does nothing without a code from the dashboard, which works once and for 24 hours. Guesses are limited |
+| `/up` | Says that the server is running |
+
+A test tries every address as a stranger and as somebody with no role, and fails if a new
+one is left open.
+
+People in `ADMIN_EMAILS` are always admins, so keep that list short and protect those KiwiHacks
+accounts with two-factor sign-in.
+
 ## The connection
 
 - The kiosk calls the dashboard over HTTPS and keeps one encrypted WebSocket open.
