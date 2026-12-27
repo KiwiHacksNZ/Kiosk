@@ -1,0 +1,45 @@
+<% content_for :title, "Staff keys" %>
+<div><h1>Staff keys</h1><p class="muted">USB drives that open the staff menu on a kiosk. Everything done with one is in the activity log.</p></div>
+<% if @keys.any? %>
+  <div class="card flush table-scroll"><table class="stacks">
+    <thead><tr><th>Key</th><th>Opens</th><th>Expires</th><th>Last used</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+      <% @keys.each do |key| %>
+        <tr>
+          <td><strong><%= key.name %></strong></td>
+          <td data-label="Opens"><%= key.group&.name || "Every kiosk" %></td>
+          <td data-label="Expires"><%= key.expires_at.nil? ? "Never" : key.expired? ? tag.span("Expired", class: "low") : "In #{distance_of_time_in_words(Time.current, key.expires_at)}" %></td>
+          <td data-label="Last used"><%= key.last_used_at ? ago(key.last_used_at) : (key.exported_at ? "Not yet" : "Not exported") %></td>
+          <td><div class="actions">
+            <% unless key.expired? %>
+              <%# Turbo cannot save a file, so this is an ordinary form. %>
+              <%= button_to key.exported_at ? "Export again" : "Export", export_staff_key_path(key), class: "button #{"primary" unless key.exported_at}",
+                    data: { turbo: false, confirm_message: ("Export #{key.name} again? The drive you made before will stop working." if key.exported_at) }.compact,
+                    form: { data: { turbo: false, controller: "confirm", action: "submit->confirm#ask" } } %>
+            <% end %>
+            <%= button_to "Revoke", staff_key_path(key), method: :delete, class: "button danger", form: { data: { turbo_confirm: "Revoke #{key.name}? Its drive will stop working." } } %>
+          </div></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table></div>
+<% end %>
+<%= form_with model: @key, class: "card" do |form| %>
+  <h2>Add a staff key</h2>
+  <%= render "layouts/errors", record: @key %>
+  <div class="inline">
+    <div class="field"><%= form.label :name %><%= form.text_field :name, required: true, maxlength: 60, placeholder: "Jo's drive" %></div>
+    <div class="field"><%= form.label :group_id, "Opens" %><%= form.collection_select :group_id, Group.order(:name), :id, :name, include_blank: "Every kiosk" %></div>
+    <div class="field"><%= form.label :lifetime, "Expires after" %><%= form.select :lifetime, StaffKey::LIFETIMES.to_a, selected: "" %></div>
+  </div>
+  <div class="actions"><%= form.submit "Add key", class: "button primary" %></div>
+<% end %>
+<section class="card">
+  <h2>Using one</h2>
+  <ol>
+    <li>Export the key and put <code><%= StaffKey::FILENAME %></code> on a USB drive, not inside a folder. The drive should be formatted as FAT32 or exFAT, as most are.</li>
+    <li>Plug it into a kiosk. The staff menu opens by itself, even with no network.</li>
+    <li>Pull it out to close the menu.</li>
+  </ol>
+  <p class="hint">Whoever has the file can use it, so give each person their own and revoke it if the drive is lost. A kiosk that is offline learns of a revoked key when it reconnects.</p>
+</section>

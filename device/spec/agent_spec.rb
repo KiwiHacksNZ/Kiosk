@@ -1,0 +1,208 @@
+# The agent runs without Rails, so its specs do too: bundle exec rspec device/spec
+$LOAD_PATH.unshift File.expand_path("../agent/lib", __dir__)
+require "kiosk/allowlist"
+require "kiosk/browser_policy"
+require "kiosk/inputs"
+require "kiosk/web_socket"
+require "kiosk/key_drive"
+require "kiosk/staff_log"
+require "tmpdir"
+
+RSpec.describe Kiosk::Allowlist do
+  def list(*patterns, pages: []) = described_class.new("patterns" => patterns, "pages" => pages)
+
+  it "locks to a domain and its subdomains" do
+    rules = list("example.com")
+    expect(%w[https://example.com/ http://example.com/x https://a.b.example.com/?q=1]).to all(satisfy { |url| rules.allowed?(url) })
+    %w[https://example.com.evil.net/ https://badexample.com/ https://evil.net/example.com https://evil.net/?example.com
+       https://example.com@evil.net/ https://example.com:8443/ file:///etc/passwd chrome://settings javascript:1 data:text/html,x].each do |url|
+      expect(rules.allowed?(url)).to be(false), url
+    end
+  end
+
+  it "locks to a path, and is not fooled by lookalikes" do
+    rules = list("example.com/check-in")
+    expect(%w[https://example.com/check-in https://example.com/check-in/desk?a=1 https://example.com/check-in#x]).to all(satisfy { |url| rules.allowed?(url) })
+    %w[https://example.com/ https://example.com/check-in-admin https://example.com/check-in/../admin https://example.com/check-in/%2e%2e/admin].each do |url|
+      expect(rules.allowed?(url)).to be(false), url
+    end
+  end
+
+  it "allows a named page without opening the rest of its site" do
+    rules = list("other.com", pages: [ "https://example.com/start" ])
+    expect(rules.allowed?("https://example.com/start?again=1")).to be true
+    expect(rules.allowed?("https://example.com/admin")).to be false
+  end
+
+  it "copes with addresses Ruby finds malformed" do
+    expect(list("example.com").allowed?("https://example.com/search?q=a|b")).to be true
+    expect(list("example.com").allowed?("https://evil.net/search?q=a|b")).to be false
+  end
+end
+
+RSpec.describe Kiosk::BrowserPolicy do
+  let(:rules) { Kiosk::Allowlist.new("patterns" => [ "example.com/in" ]) }
+  let(:settings) { { "camera_enabled" => true, "microphone_enabled" => true, "auto_grant_permissions" => true } }
+
+  it "grants devices to allowed sites only" do
+    policy = described_class.build(settings, rules)
+    expect(policy["URLBlocklist"]).to eq [ "*" ]
+    expect(policy["VideoCaptureAllowedUrls"]).to eq [ "http://127.0.0.1:7070", "[*.]example.com" ]
+  end
+
+  it "leaves no way round a device that is switched off" do
+    policy = described_class.build(settings.merge("camera_enabled" => false, "microphone_enabled" => false), rules)
+    expect(policy).to include("VideoCaptureAllowed" => false, "AudioCaptureAllowed" => false)
+    expect(policy.keys).not_to include("VideoCaptureAllowedUrls", "AudioCaptureAllowedUrls")
+  end
+end
+
+RSpec.describe Kiosk::Inputs do
+  it "tells devices apart by what udev says" do
+    expect(described_class.classify("ID_INPUT_TOUCHSCREEN" => "1")).to eq :touch
+    expect(described_class.classify("ID_INPUT_TOUCHPAD" => "1", "ID_INPUT_MOUSE" => "1")).to eq :pointer
+    expect(described_class.classify("ID_INPUT_KEY" => "1", "ID_INPUT_KEYBOARD" => "1")).to eq :keyboard
+    expect(described_class.classify("ID_INPUT" => "1")).to be_nil
+  end
+end
+
+RSpec.describe Kiosk::WebSocket do
+  # Sends back whatever it is sent, one connection only.
+  def echo_server
+    server = TCPServer.new("127.0.0.1", 0)
+    Thread.new do
+      client = server.accept
+      key = nil
+      while (line = client.gets) != "\r\n"
+        key = line[/^Sec-WebSocket-Key: (\S+)/, 1] || key
+      end
+      accept = [ OpenSSL::Digest::SHA1.digest(key + described_class::GUID) ].pack("m0")
+      client.write("HTTP/1.1 101 Switching Protocols\r\nSec-WebSocket-Accept: #{accept}\r\n\r\n")
+      loop do
+        _, second = client.read(2).unpack("CC")
+        length = { 126 => [ 2, "n" ], 127 => [ 8, "Q>" ] }[second & 127].then { |size, format| size ? client.read(size).unpack1(format) : second & 127 }
+        mask = client.read(4).bytes
+        payload = client.read(length).bytes.each_with_index.map { |byte, index| byte ^ mask[index % 4] }.pack("C*")
+        header = length < 126 ? [ length ].pack("C") : (length < 65_536 ? [ 126, length ].pack("Cn") : [ 127, length ].pack("CQ>"))
+        client.write("\x81".b + header + payload)
+      end
+    rescue NoMethodError
+      client.close
+    end
+    server.addr[1]
+  end
+
+  it "carries messages of every awkward size" do
+    socket = described_class.new("ws://127.0.0.1:#{echo_server}/")
+    [ 1, 125, 126, 127, 128, 65_535, 65_536 ].each do |size|
+      socket.send_text("x" * size)
+      expect(socket.receive(timeout: 5).bytesize).to eq(size)
+    end
+  ensure
+    socket&.close
+  end
+end
+
+RSpec.describe Kiosk::KeyFilter do
+  subject(:filter) { described_class.new }
+
+  ctrl, alt, w, c, f4 = 29, 56, 17, 46, 62
+
+  def keys(*events) = events.flat_map { |code, down| filter.handle("a", code, down) }
+
+  it "passes ordinary typing and copying" do
+    expect(keys([ w, true ], [ w, false ], [ ctrl, true ], [ c, true ], [ c, false ], [ ctrl, false ]))
+      .to eq [ [ w, 1 ], [ w, 0 ], [ ctrl, 1 ], [ c, 1 ], [ c, 0 ], [ ctrl, 0 ] ]
+  end
+
+  it "drops blocked shortcuts, and only those" do
+    expect(keys([ ctrl, true ], [ w, true ], [ w, false ], [ ctrl, false ])).to eq [ [ ctrl, 1 ], [ ctrl, 0 ] ]
+    expect(keys([ alt, true ], [ f4, true ], [ f4, false ], [ alt, false ])).to eq [ [ alt, 1 ], [ alt, 0 ] ]
+  end
+
+  it "lets go of a held key that a modifier would turn into a shortcut" do
+    expect(keys([ w, true ], [ ctrl, true ])).to eq [ [ w, 1 ], [ w, 0 ], [ ctrl, 1 ] ]
+  end
+
+  it "sees a shortcut split over two keyboards" do
+    filter.handle("a", ctrl, true)
+    expect(filter.handle("b", w, true)).to be_empty
+  end
+
+  it "releases what an unplugged keyboard was holding" do
+    keys([ w, true ])
+    expect(filter.forget("a")).to eq [ [ w, 0 ] ]
+  end
+
+  it "never passes keys that act by themselves, like Power and Close" do
+    expect(keys([ 116, true ], [ 206, true ])).to be_empty
+  end
+end
+
+RSpec.describe Kiosk::UsbGuard do
+  around { |example| Dir.mktmpdir { |root| (@root = "#{root}/devices") && FileUtils.mkdir_p(@root) && example.run } }
+
+  def plug(name, removable:, classes:)
+    FileUtils.mkdir_p("#{@root}/#{name}")
+    { idVendor: "1234", idProduct: "5678", product: name, removable: }.each { |key, value| File.write("#{@root}/#{name}/#{key}", value) }
+    classes.each_with_index do |number, index|
+      FileUtils.mkdir_p("#{@root}/#{name}/#{name}:1.#{index}")
+      File.write("#{@root}/#{name}/#{name}:1.#{index}/bInterfaceClass", number)
+      File.write("#{@root}/#{name}/#{name}:1.#{index}/authorized", "0")
+      File.symlink("#{@root}/#{name}/#{name}:1.#{index}", "#{@root}/#{name}:1.#{index}")
+    end
+  end
+
+  def authorized(name) = Dir["#{@root}/#{name}/*:*/authorized"].sort.map { |path| File.read(path) }
+
+  it "approves everything but plugged-in input devices" do
+    plug("camera", removable: "removable", classes: %w[0e 0e])
+    plug("built-in", removable: "fixed", classes: %w[03])
+    plug("ducky", removable: "removable", classes: %w[08 03])
+    plug("shy", removable: "unknown", classes: %w[03])
+    guard = described_class.new(root: @root)
+    guard.sweep
+    expect(%w[camera built-in ducky shy].map { |name| authorized(name) }).to eq [ %w[1 1], %w[1], %w[1 0], %w[0] ]
+    expect(guard.blocked).to contain_exactly("ducky", "shy")
+
+    guard.allow(true)
+    expect(authorized("ducky")).to eq %w[1 1]
+    guard.allow(false)
+    expect(authorized("ducky")).to eq %w[1 0]
+  end
+end
+
+RSpec.describe Kiosk::KeyDrive do
+  let(:pair) { OpenSSL::PKey.generate_key("ED25519") }
+  let(:other) { OpenSSL::PKey.generate_key("ED25519") }
+
+  def entry(pair, **more) = { "id" => "1", "name" => "Jo", "public_key" => pair.public_to_pem, "expires_at" => nil }.merge(more.transform_keys(&:to_s))
+
+  it "opens for a private key whose public half the kiosk has, and nothing else" do
+    keys = [ entry(other, id: "2"), entry(pair) ]
+    expect(described_class.match([ "rubbish", pair.private_to_pem ], keys)).to include("id" => "1")
+    expect(described_class.match([ OpenSSL::PKey.generate_key("ED25519").private_to_pem ], keys)).to be_nil
+    expect(described_class.match([ pair.private_to_pem ], [])).to be_nil
+  end
+
+  it "does not open for the public half, which is on every kiosk" do
+    expect(described_class.match([ pair.public_to_pem ], [ entry(pair) ])).to be_nil
+  end
+
+  it "does not open for an expired key, nor ask for a password" do
+    expect(described_class.match([ pair.private_to_pem ], [ entry(pair, expires_at: Time.now.to_i - 1) ])).to be_nil
+    locked = pair.private_to_pem(OpenSSL::Cipher.new("aes-256-cbc"), "secret")
+    expect(described_class.match([ locked ], [ entry(pair) ])).to be_nil
+  end
+end
+
+RSpec.describe Kiosk::StaffLog do
+  it "keeps events over a restart until they are recorded" do
+    Dir.mktmpdir do |folder|
+      event = described_class.new("#{folder}/log").add("opened", key: { "id" => "1", "name" => "Jo" })
+      expect(described_class.new("#{folder}/log").each.map { |saved| saved["id"] }).to eq [ event[:id] ]
+      described_class.new("#{folder}/log").recorded(event[:id])
+      expect(described_class.new("#{folder}/log").each.to_a).to be_empty
+    end
+  end
+end
