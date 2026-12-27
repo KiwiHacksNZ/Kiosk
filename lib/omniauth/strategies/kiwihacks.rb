@@ -19,6 +19,8 @@ module OmniAuth
         { email: raw_info["email"].presence || identity["primary_email"], name: raw_info["name"].presence }
       end
 
+      extra { { email_verified: raw_info["email_verified"] == true } }
+
       # The identity id comes from one endpoint and the person's name from the
       # other. A missing name should not stop anyone signing in.
       def raw_info

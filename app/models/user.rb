@@ -15,7 +15,7 @@ class User < ApplicationRecord
     email = auth.info.email.to_s.downcase
     user = find_or_initialize_by(uid: auth.uid.to_s)
     user.assign_attributes(email:, name: auth.info.name.presence || user.name, last_signed_in_at: Time.current)
-    user.role = "admin" if first_admin_emails.include?(email)
+    user.role = "admin" if auth.extra&.email_verified && first_admin_emails.include?(email)
     user.save!
     user
   end
