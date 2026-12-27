@@ -1,0 +1,55 @@
+require "rails_helper"
+
+RSpec.describe DeviceChannel, type: :channel do
+  let(:kiosk) { Kiosk.create!(name: "Front desk", device_token_digest: Kiosk.digest("kiosk_x"), enrolled_at: Time.current) }
+
+  before { stub_connection(current_kiosk: kiosk, current_user: nil) }
+
+  def states = transmissions.select { |message| message["type"] == "state" }.map { |message| message.dig("state", "mode") }
+
+  it "sends what is wanted now when a kiosk connects" do
+    kiosk.update!(mode: "panic")
+    subscribe
+    expect(states).to eq([ "panic" ])
+  end
+
+  it "corrects a kiosk that missed a change at its next heartbeat" do
+    subscribe
+    Kiosk.find(kiosk.id).update_columns(mode: "panic")
+    perform :heartbeat, telemetry: {}
+    expect(states.last).to eq("panic")
+  end
+
+  it "leaves a kiosk alone when it is already right" do
+    subscribe
+    perform :applied, mode: "active", revision: kiosk.state_payload[:revision], number: 1
+    expect { perform :heartbeat, telemetry: {} }.not_to change { states.size }
+  end
+
+  it "ignores an acknowledgement that arrives late" do
+    subscribe
+    perform :applied, mode: "panic", revision: "new", number: 2
+    perform :applied, mode: "paused", revision: "old", number: 1
+    expect(kiosk.reload).to have_attributes(applied_mode: "panic", applied_revision: "new")
+  end
+
+  describe "what staff did at the kiosk" do
+    let(:key) { StaffKey.create!(name: "Jo's drive") }
+    let(:event) { { id: SecureRandom.uuid, action_taken: "wifi_joined", at: 1.hour.ago.to_i, key_id: key.id, key_name: "x", detail: "Hall" } }
+
+    before { subscribe }
+
+    it "is recorded once, when it happened, under the key's name" do
+      2.times { perform :staff_event, **event }
+      expect(AuditEvent.where(kiosk:).sole).to have_attributes(action: "staff_menu.wifi_joined", actor_name: "Jo's drive",
+        subject_name: "Front desk", created_at: be_within(2).of(1.hour.ago))
+      expect(transmissions.last).to eq("type" => "recorded", "id" => event[:id])
+      expect(key.reload.last_used_at).to be_present
+    end
+
+    it "cannot be used to write other kinds of entry" do
+      perform :staff_event, **event, action_taken: "user.role_changed"
+      expect(AuditEvent.count).to eq 0
+    end
+  end
+end
