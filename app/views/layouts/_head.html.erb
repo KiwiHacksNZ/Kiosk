@@ -1,0 +1,12 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title><%= [ content_for(:title), "Kiosks" ].compact.join(" · ") %></title>
+<%= csrf_meta_tags %>
+<%= csp_meta_tag %>
+<link rel="icon" href="/mascot.png" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#f7f4f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f2a22" media="(prefers-color-scheme: dark)">
+<%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
+<%= javascript_importmap_tags %>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <%= render "layouts/head" %>
+    <%= turbo_refreshes_with method: :morph, scroll: :preserve %>
+    <%= yield :head %>
+  </head>
+  <body>
+    <%# The menu is a sidebar on a computer and slides in on a phone, as in Nest. %>
+    <div class="shell" data-controller="drawer" data-action="keydown.esc@window->drawer#close turbo:before-morph-attribute->drawer#keep">
+      <header class="topbar">
+        <button type="button" class="icon-button" aria-label="Menu" aria-controls="sidebar" aria-expanded="false" data-drawer-target="button" data-action="drawer#open"><%= icon :menu %></button>
+        <%= link_to root_path, class: "brand" do %><img src="/mascot.png" alt="" width="26" height="26"> Kiosks<% end %>
+      </header>
+      <div class="scrim" data-action="click->drawer#close"></div>
+      <aside class="sidebar" id="sidebar" data-drawer-target="panel">
+        <div class="bar">
+          <%= link_to root_path, class: "brand" do %><img src="/mascot.png" alt="" width="28" height="28"> Kiosks<% end %>
+          <button type="button" class="icon-button drawer-close" aria-label="Close menu" data-action="drawer#close"><%= icon :close %></button>
+        </div>
+        <nav class="nav" aria-label="Main" data-action="click->drawer#close">
+          <%= nav_link "Kiosks", root_path, on: %w[kiosks] %>
+          <%= nav_link "Groups", groups_path, on: %w[groups] %>
+          <%= nav_link "Quick links", quick_links_path, on: %w[quick_links] %>
+          <%= nav_link "Set up a device", installer_path, on: %w[installer] if current_user.can_anywhere?(:manager) %>
+          <% if current_user.admin? %>
+            <%= nav_link "Screens", screens_path, on: %w[screens] %>
+            <%= nav_link "Global defaults", defaults_path, on: %w[defaults] %>
+            <%= nav_link "Staff keys", staff_keys_path, on: %w[staff_keys] %>
+            <%= nav_link "People", users_path, on: %w[users] %>
+            <%= nav_link "Activity", activity_path, on: %w[activity] %>
+          <% end %>
+        </nav>
+        <div class="account">
+          <span class="muted"><%= current_user.display_name %></span>
+          <%= button_to "Sign out", sign_out_path, method: :delete, class: "button" %>
+        </div>
+      </aside>
+      <main>
+        <div class="page <%= yield :page_class %>">
+          <%= render "layouts/flash", toast: true %>
+          <%= yield %>
+        </div>
+      </main>
+      <nav class="tabbar" aria-label="Shortcuts">
+        <%= nav_link "Kiosks", root_path, on: %w[kiosks] %>
+        <%= nav_link "Groups", groups_path, on: %w[groups] %>
+        <%= nav_link "Quick links", quick_links_path, on: %w[quick_links] %>
+        <%= nav_link "Activity", activity_path, on: %w[activity] if current_user.admin? %>
+      </nav>
+    </div>
+    <dialog class="sheet" id="confirm" data-turbo-permanent aria-labelledby="confirm-message">
+      <form method="dialog">
+        <p id="confirm-message"></p>
+        <div class="actions"><button class="button" value="no">Cancel</button><button class="button primary" value="yes"></button></div>
+      </form>
+    </dialog>
+  </body>
+</html>

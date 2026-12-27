@@ -1,0 +1,3 @@
+<% data = { controller: "toast", action: "click->toast#dismiss" } if local_assigns[:toast] %>
+<% if notice %><p class="flash" role="status" <%= tag.attributes(data:) %>><%= notice %></p><% end %>
+<% if alert %><p class="flash alert" role="alert" <%= tag.attributes(data:) %>><%= alert %></p><% end %>

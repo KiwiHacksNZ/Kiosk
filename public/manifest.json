@@ -1,0 +1,12 @@
+{
+  "name": "Kiosks",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#2e522b",
+  "background_color": "#eae6e2",
+  "icons": [
+    { "src": "/icon.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/icon.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}
