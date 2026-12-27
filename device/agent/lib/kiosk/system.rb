@@ -67,14 +67,14 @@ module Kiosk
     def wireless_interfaces = Dir["/sys/class/net/*/wireless"].map { |path| path.split("/")[-2] }
 
     def wifi_networks
-      output, status = Open3.capture2e("nmcli", "--terse", "--escape", "no", "--fields", "IN-USE,SIGNAL,SECURITY,SSID",
-        "device", "wifi", "list", "--rescan", "yes")
-      return [] unless status.success?
+      output, listed = nmcli("--terse", "--escape", "no", "--fields", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", "yes")
+      return [] unless listed
 
+      # One name can come from several transmitters. The one in use speaks for it.
       output.lines(chomp: true).filter_map do |line|
         in_use, signal, security, ssid = line.split(":", 4)
         { ssid:, signal: signal.to_i, secured: !security.to_s.empty?, connected: in_use == "*" } unless ssid.to_s.empty?
-      end.sort_by { |network| -network[:signal] }.uniq { |network| network[:ssid] }
+      end.sort_by { |network| [ network[:connected] ? 0 : 1, -network[:signal] ] }.uniq { |network| network[:ssid] }
     end
 
     # Returns what went wrong, if anything did.

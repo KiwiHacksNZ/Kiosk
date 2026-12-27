@@ -377,6 +377,12 @@ RSpec.describe Kiosk::System, "joining Wi-Fi" do
 
   def deleted = @asked.grep(/connection delete/).map { |command| command.split.last }
 
+  it "marks the network in use, even when another transmitter of it is stronger" do
+    allow(described_class).to receive(:nmcli).and_return([ " :90:WPA2:Hall\n*:60:WPA2:Hall\n :70::Guest: 2\n", true ])
+    expect(described_class.wifi_networks).to eq [ { ssid: "Hall", signal: 60, secured: true, connected: true },
+      { ssid: "Guest: 2", signal: 70, secured: false, connected: false } ]
+  end
+
   it "replaces what it knew about a network once the new password works" do
     pretend(old, new, works: true)
     expect(described_class.join_wifi("Hall", "new password")).to be_nil
