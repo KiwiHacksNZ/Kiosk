@@ -146,6 +146,10 @@ module Kiosk
     # A notice on the kiosk's own screen, for as long as somebody is watching.
     def show_camera_notice(visible) = tools("kioskTools?.cameraNotice(#{visible})")
 
+    # On a page where nothing moves, some displays go on showing part of what was
+    # there before: the last page, or a cursor that has gone.
+    def repaint = tools("kioskTools?.repaint()")
+
     private
 
     def page(method, params = {}, timeout: 10)
@@ -211,6 +215,7 @@ module Kiosk
       when "Page.frameNavigated"
         frame = params["frame"]
         next_page(frame) unless frame["parentId"]
+      when "Page.loadEventFired" then repaint
       when "Page.navigatedWithinDocument"
         moved_to(params["url"], nil) if params["frameId"] == @target
       when "Page.javascriptDialogOpening"

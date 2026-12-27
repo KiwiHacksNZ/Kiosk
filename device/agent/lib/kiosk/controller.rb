@@ -354,6 +354,7 @@ module Kiosk
         idle = @inputs.idle_seconds
         manage_staff_menu(idle) if @staff
         manage_display(idle)
+        @browser.repaint if attached && @inputs.cursor_changed?
         retry_offline if @offline
         manage_inactivity(idle) if open? && enrolled? && !@offline && !@staff
       end

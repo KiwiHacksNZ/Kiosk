@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "kiosk/log"
 require "kiosk/usb_guard"
 require "kiosk/virtual_keyboard"
@@ -13,6 +14,8 @@ module Kiosk
   class Inputs
     # Not for typing with, and logind is already told to ignore them.
     IGNORED = /Power Button|Sleep Button|Lid Switch|Video Bus|PC Speaker|PCBeep/i
+    # While this exists, our udev rules keep pointing devices from the display.
+    NO_POINTER = "/run/kiosk-no-pointer"
     # Bytes in a kernel input_event on a 64-bit system.
     EVENT_SIZE = 24
 
@@ -38,6 +41,7 @@ module Kiosk
     def enable(touch:, keyboard:, pointer:)
       @lock.synchronize { @enabled = { touch:, keyboard:, pointer: } }
       scan
+      Kiosk.attempt("Changing the cursor") { hide_cursor(!pointer) }
     end
 
     def allow_usb(allowed) = @usb.allow(allowed)
@@ -45,6 +49,9 @@ module Kiosk
     def block_shortcuts(shortcuts) = @keyboard.blocked = shortcuts
 
     def blocked_usb = @usb.blocked || []
+
+    # Whether the cursor has come or gone since this was last asked.
+    def cursor_changed? = @cursor_changed.tap { @cursor_changed = false }
 
     def disable_all = enable(touch: false, keyboard: false, pointer: false)
 
@@ -112,6 +119,22 @@ module Kiosk
     end
 
     private
+
+    # A device that is switched off is still there as far as the display knows, and
+    # it would leave a cursor on the screen. Announcing the devices again makes it
+    # look at them afresh, through our rules.
+    def hide_cursor(hidden)
+      return if File.exist?(NO_POINTER) == hidden
+
+      hidden ? FileUtils.touch(NO_POINTER) : FileUtils.rm_f(NO_POINTER)
+      paths = @lock.synchronize { @devices.values.select { |device| device.kind == :pointer } }.map { |device| "/sys/class/input/#{File.basename(device.node)}" }
+      return if paths.empty?
+
+      %w[remove add].each { |action| system("udevadm", "trigger", "--settle", "--action=#{action}", *paths) }
+      # The switch belongs to the device, but make sure of it.
+      scan
+      @cursor_changed = true
+    end
 
     def refresh
       before = [ summary, blocked_usb ]

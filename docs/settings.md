@@ -37,7 +37,7 @@ Changes reach connected kiosks at once, and the rest when they reconnect.
 |---|---|---|
 | Touchscreen | On | |
 | Keyboard | On | The built-in one |
-| Trackpad and mouse | On | |
+| Trackpad and mouse | On | When off, there is no cursor on the screen either |
 | USB keyboards and mice | Off | When off, anything plugged in that types or points is ignored, including devices pretending to be keyboards |
 | Blocked shortcuts | see below | One per line. These never reach the browser |
 | On-screen keyboard | Off | Appears when a text field is tapped |

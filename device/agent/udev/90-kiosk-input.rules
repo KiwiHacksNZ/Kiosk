@@ -1,3 +1,8 @@
 # The display listens only to the agent's own keyboard, which leaves out blocked
 # shortcuts. See lib/kiosk/virtual_keyboard.rb.
 SUBSYSTEM=="input", KERNEL=="event*", DEVPATH!="/devices/virtual/input/*", ENV{ID_INPUT_KEY}=="1", ENV{ID_INPUT_TOUCHSCREEN}!="1", ENV{ID_INPUT_TOUCHPAD}!="1", ENV{ID_INPUT_TABLET}!="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+# While the trackpad and mouse are off the display is not told about them, so it
+# has nothing to draw a cursor for. See Inputs#hide_cursor.
+SUBSYSTEM=="input", KERNEL=="event*", TEST=="/run/kiosk-no-pointer", ENV{ID_INPUT_TOUCHSCREEN}!="1", ENV{ID_INPUT_TABLET}!="1", ENV{ID_INPUT_TOUCHPAD}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+SUBSYSTEM=="input", KERNEL=="event*", TEST=="/run/kiosk-no-pointer", ENV{ID_INPUT_TOUCHSCREEN}!="1", ENV{ID_INPUT_TABLET}!="1", ENV{ID_INPUT_MOUSE}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+SUBSYSTEM=="input", KERNEL=="event*", TEST=="/run/kiosk-no-pointer", ENV{ID_INPUT_TOUCHSCREEN}!="1", ENV{ID_INPUT_TABLET}!="1", ENV{ID_INPUT_POINTINGSTICK}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"

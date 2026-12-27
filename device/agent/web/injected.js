@@ -58,6 +58,16 @@
   };
 
   globalThis.kioskTools = {
+    // Too faint to see, but enough to have the whole screen drawn again. Twice,
+    // because embedded pages can appear a little after the page they are in.
+    repaint(again = true) {
+      if (!document.documentElement) return;
+      const cover = document.createElement("div");
+      cover.style.cssText = "position:absolute;inset:0;background:rgba(0,0,0,.01)";
+      layer().append(cover);
+      setTimeout(() => cover.remove(), 200);
+      if (again) setTimeout(() => this.repaint(false), 1500);
+    },
     cameraNotice(visible) {
       if (!document.documentElement) return addEventListener("DOMContentLoaded", () => this.cameraNotice(visible), { once: true });
       const shown = layer().querySelector(".notice");
