@@ -3,6 +3,7 @@
 | Somebody tries to | |
 |---|---|
 | Leave the site | The browser only loads allowed sites, checked by Chromium's own policy and again by the kiosk software |
+| Swipe back to an earlier page | Swiping does not change pages, and what came before is forgotten each time the kiosk goes home. Its own pages, such as the staff menu, open only when the kiosk opens them |
 | Close it with Ctrl+W, Alt+F4 and so on | Shortcuts are removed before the browser sees them |
 | Switch to a console, or press Ctrl+Alt+Del | There are no consoles, and those keys do nothing |
 | Plug in a keyboard, mouse or "rubber ducky" | USB devices that type or point are ignored unless allowed |

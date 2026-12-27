@@ -65,6 +65,8 @@ module Kiosk
     def get(client, path)
       if ASSETS.key?(path)
         respond(client, 200, ASSETS[path], File.binread("#{WEB}#{path}"))
+      elsif path == "/staff" && !kiosk.staff_menu?
+        respond(client, 404, "text/plain", "Not found")
       elsif PAGES.include?(name = path.delete_prefix("/"))
         respond(client, 200, "text/html; charset=utf-8", render(name))
       else respond(client, 404, "text/plain", "Not found")

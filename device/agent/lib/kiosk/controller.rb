@@ -345,6 +345,7 @@ module Kiosk
         @reset_at = @refreshed_at = now
         settings["clear_data_on_idle"] ? @browser.clear_data : go_home
       elsif settings["refresh_minutes"].to_i.positive? && idle >= 30 && now - @refreshed_at >= settings["refresh_minutes"] * 60
+        @browser.forget_past if attached
         @refreshed_at = now
         @browser.reload
       end

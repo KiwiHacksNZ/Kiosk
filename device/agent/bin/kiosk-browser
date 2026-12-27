@@ -8,7 +8,7 @@ exec chromium \
   --no-first-run --no-default-browser-check --noerrdialogs --hide-crash-restore-bubble \
   --password-store=basic --disk-cache-size=104857600 \
   --autoplay-policy=no-user-gesture-required \
-  --overscroll-history-navigation=0 --disable-pinch \
-  --disable-features=Translate,MediaRouter,GlobalMediaControls \
+  --disable-pinch \
+  --disable-features=Translate,MediaRouter,GlobalMediaControls,OverscrollHistoryNavigation,TouchpadOverscrollHistoryNavigation \
   --disable-background-networking --disable-breakpad --disable-crash-reporter \
   http://127.0.0.1:7070/starting

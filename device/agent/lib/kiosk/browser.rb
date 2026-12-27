@@ -24,6 +24,7 @@ module Kiosk
       @allowlist = Allowlist.new({})
       @page_options = {}
       @scripts = []
+      @arrived = []
       @ours = []
     end
 
@@ -59,7 +60,19 @@ module Kiosk
     end
 
     # Goes somewhere for now. Returning home still means the page from `show`.
+    # Either way what came before is forgotten, so that nobody can go back to it.
     def visit(address) = navigate(address)
+
+    # Called every half second. Chromium refuses this while a page is changing, so
+    # it waits for the page we sent the browser to, and tries again if refused.
+    def forget_past
+      return unless @arriving && @arrived.include?(@arriving)
+
+      page("Page.resetNavigationHistory")
+      @arriving = nil
+    rescue DevTools::Error
+      nil
+    end
 
     def return_home = @home && navigate(@home)
 
@@ -142,7 +155,9 @@ module Kiosk
     end
 
     def navigate(address)
+      @sent_to = address
       result = page("Page.navigate", { url: address }, timeout: 30)
+      @arriving = result["loaderId"]
       return true if result["errorText"].nil? || result["errorText"] == "net::ERR_ABORTED"
 
       Kiosk.log "Could not open #{address}: #{result['errorText']}"
@@ -195,7 +210,7 @@ module Kiosk
       when "Runtime.bindingCalled" then signal(params["payload"])
       when "Page.frameNavigated"
         frame = params["frame"]
-        moved_to(frame["url"], frame["unreachableUrl"]) unless frame["parentId"]
+        next_page(frame) unless frame["parentId"]
       when "Page.navigatedWithinDocument"
         moved_to(params["url"], nil) if params["frameId"] == @target
       when "Page.javascriptDialogOpening"
@@ -204,14 +219,25 @@ module Kiosk
       end
     end
 
+    def next_page(frame)
+      @arrived = [ *@arrived, frame["loaderId"] ].last(20)
+      moved_to(frame["url"], frame["unreachableUrl"])
+    end
+
     def moved_to(address, unreachable)
       @url = unreachable || address
-      if !@allowlist.allowed?(@url)
+      if !@allowlist.allowed?(@url) || uninvited?(@url)
         Kiosk.log "Blocked #{@url[0, 200]}"
         return_home
       elsif unreachable
         on_unreachable&.call(unreachable)
       end
+    end
+
+    # Our own pages, such as the staff menu, are for us to open. A website's
+    # link or the browser's history must not reach them.
+    def uninvited?(address)
+      address.start_with?("#{Allowlist::LOCAL}/") && @home && ![ @home, @sent_to ].include?(address)
     end
 
     # A page opened something of its own. Unless pop-ups are allowed, bring the

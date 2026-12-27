@@ -7,6 +7,7 @@ require "kiosk/web_socket"
 require "kiosk/key_drive"
 require "kiosk/staff_log"
 require "kiosk/system"
+require "kiosk/browser"
 require "tmpdir"
 
 RSpec.describe Kiosk::Allowlist do
@@ -223,5 +224,43 @@ RSpec.describe Kiosk::System do
       File.write("#{root}/v4l/video3/name", "Built in\n")
       expect(described_class.cameras("#{root}/v4l")).to eq [ "Integrated Camera (04f2:b6d9)", "Integrated Camera (04f2:b6da)", "Built in" ]
     end
+  end
+end
+
+RSpec.describe Kiosk::Browser do
+  it "keeps its own pages out of reach unless it opened them" do
+    browser = described_class.new
+    allow(browser).to receive(:page).and_return({ "loaderId" => "1" })
+    browser.allowlist = Kiosk::Allowlist.new("patterns" => [ "example.com" ])
+    local = Kiosk::Allowlist::LOCAL
+    browser.show("https://example.com/")
+    browser.visit("#{local}/offline")
+
+    browser.send(:moved_to, "#{local}/offline", nil)
+    browser.send(:moved_to, "https://example.com/more", nil)
+    expect(browser).to have_received(:page).with("Page.navigate", { url: "https://example.com/" }, timeout: 30).once
+    browser.send(:moved_to, "#{local}/staff", nil)
+    expect(browser).to have_received(:page).with("Page.navigate", { url: "https://example.com/" }, timeout: 30).twice
+  end
+end
+
+RSpec.describe Kiosk::Browser, "history" do
+  it "is forgotten once the new page is there, and tried again if refused" do
+    browser = described_class.new
+    browser.allowlist = Kiosk::Allowlist.new("patterns" => [ "example.com" ])
+    refusals = 1
+    resets = 0
+    allow(browser).to receive(:page) do |method, *|
+      next { "loaderId" => "new" } unless method == "Page.resetNavigationHistory"
+      raise Kiosk::DevTools::Error, "Not attached to an active page" if (refusals -= 1) >= 0
+
+      resets += 1
+    end
+    browser.show("https://example.com/")
+    browser.forget_past
+    expect(refusals).to eq 1
+    browser.send(:next_page, { "url" => "https://example.com/", "loaderId" => "new" })
+    3.times { browser.forget_past }
+    expect(resets).to eq 1
   end
 end
