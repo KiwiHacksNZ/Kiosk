@@ -5,7 +5,9 @@
   const video = document.querySelector("video");
   let track;
   const start = async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 5 } } });
+    // Whoever opens a camera first sets its size and speed for everyone. Ask for
+    // what a website would want, or one opened meanwhile gets a poor picture.
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
     track = stream.getVideoTracks()[0];
     video.srcObject = stream;
   };
@@ -13,8 +15,9 @@
   window.kioskFrame = async () => {
     await started;
     const image = await new ImageCapture(track).grabFrame();
-    const canvas = new OffscreenCanvas(image.width, image.height);
-    canvas.getContext("2d").drawImage(image, 0, 0);
+    const scale = Math.min(1, 640 / image.width);
+    const canvas = new OffscreenCanvas(image.width * scale, image.height * scale);
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
     const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.6 })).arrayBuffer());
     let text = "";
     for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
