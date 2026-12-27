@@ -5,9 +5,7 @@ class DeviceChannel < ApplicationCable::Channel
     return reject unless current_kiosk
 
     @sending = Mutex.new
-    stream_for(current_kiosk, coder: ActiveSupport::JSON) do |message|
-      message["type"] == "state" ? send_state : transmit(message)
-    end
+    stream_for(current_kiosk, coder: ActiveSupport::JSON) { |message| deliver(message) }
     current_kiosk.connected!
     send_state
     current_kiosk.commands.deliverable.each { |command| transmit(command.payload) }
@@ -64,6 +62,13 @@ class DeviceChannel < ApplicationCable::Channel
     display_on idle_seconds browser staff_key].freeze
 
   private
+
+  def deliver(message)
+    transmit(message) if message["type"] == "removed"
+    # Checked each time, because a device that has been disconnected or
+    # replaced may choose not to hang up.
+    with_kiosk { message["type"] == "state" ? send_state : transmit(message) }
+  end
 
   # Messages are handled by several threads, so two changes made in the same
   # instant can arrive here in either order. Reading the kiosk afresh, one at a

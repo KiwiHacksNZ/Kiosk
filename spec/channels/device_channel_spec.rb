@@ -33,6 +33,20 @@ RSpec.describe DeviceChannel, type: :channel do
     expect(kiosk.reload).to have_attributes(applied_mode: "panic", applied_revision: "new")
   end
 
+  it "tells a replaced device nothing more, even if it stays connected" do
+    subscribe
+    Kiosk.find(kiosk.id).update_columns(device_token_digest: Kiosk.digest("kiosk_y"))
+    hung_up = 0
+    connection.define_singleton_method(:close) { |**| hung_up += 1 }
+    expect do
+      Kiosk.find(kiosk.id).update!(mode: "locked")
+      Kiosk.find(kiosk.id).commands.create!(kind: "reload")
+      subscription.send(:deliver, { "type" => "state" })
+      subscription.send(:deliver, { "type" => "command" })
+    end.not_to change(transmissions, :size)
+    expect(hung_up).to eq 2
+  end
+
   describe "what staff did at the kiosk" do
     let(:key) { StaffKey.create!(name: "Jo's drive") }
     let(:event) { { id: SecureRandom.uuid, action_taken: "wifi_joined", at: 1.hour.ago.to_i, key_id: key.id, key_name: "x", detail: "Hall" } }
