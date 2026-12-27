@@ -1,0 +1,141 @@
+#!/bin/bash
+# Works out what drivers and firmware this machine needs, installs them, and
+# leaves a report for the dashboard in /var/lib/kiosk/drivers.json.
+#
+# Linux carries its drivers with it. What a fresh Debian lacks is mostly
+# firmware: files the hardware itself needs, which Debian packages by maker.
+set -uo pipefail
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+here=$(dirname "$(dirname "$(readlink -f "$0")")")
+say() { echo "$*"; }
+
+wanted=()
+notes=()
+want() { for package in "$@"; do [[ " ${wanted[*]} " == *" $package "* ]] || wanted+=("$package"); done; }
+
+# Firmware needs Debian's non-free-firmware section, which some installs leave out.
+enable_firmware_section() {
+  apt-cache show firmware-misc-nonfree >/dev/null 2>&1 && return
+  . /etc/os-release
+  say "Adding Debian's firmware section."
+  cat > /etc/apt/sources.list.d/kiosk-firmware.sources <<SOURCES
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: $VERSION_CODENAME $VERSION_CODENAME-updates
+Components: non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+SOURCES
+  apt-get update -q
+}
+
+# lspci -n: "00:02.0 0300: 8086:3184". Class says what it is, vendor whose.
+detect_pci() {
+  while read -r _ class id _; do
+    class=${class%:} vendor=${id%%:*}
+    case "$class:$vendor" in
+      03??:8086) want firmware-misc-nonfree firmware-intel-graphics intel-media-va-driver ;;
+      03??:1002) want firmware-amd-graphics mesa-va-drivers ;;
+      03??:10de) want firmware-misc-nonfree firmware-nvidia-graphics
+                 notes+=("NVIDIA graphics use the open driver, which may be slow.") ;;
+      0280:8086) want firmware-iwlwifi ;;
+      0280:10ec|0200:10ec) want firmware-realtek ;;
+      0280:168c|0280:17cb) want firmware-atheros ;;
+      0280:14e4) want firmware-brcm80211 ;;
+      0280:14c3) want firmware-mediatek firmware-misc-nonfree ;;
+      0401:8086|0403:8086) want firmware-sof-signed firmware-intel-sound ;;
+      0480:1022) want firmware-sof-signed ;;
+    esac
+  done < <(lspci -n)
+}
+
+detect_usb() {
+  local path vendor
+  for path in /sys/bus/usb/devices/*/idVendor; do
+    [ -e "$path" ] || continue
+    vendor=$(<"$path")
+    case "$vendor" in
+      0bda) want firmware-realtek ;;
+      0cf3) want firmware-atheros ;;
+      0a5c) want firmware-brcm80211 ;;
+      0e8d) want firmware-mediatek firmware-misc-nonfree ;;
+    esac
+  done
+}
+
+detect_cpu() {
+  systemd-detect-virt -q && return
+  grep -q GenuineIntel /proc/cpuinfo && want intel-microcode
+  grep -q AuthenticAMD /proc/cpuinfo && want amd64-microcode
+}
+
+install_wanted() {
+  local package
+  available=()
+  for package in "${wanted[@]}"; do
+    # Package names differ between Debian releases; ask for those that exist.
+    apt-cache show "$package" >/dev/null 2>&1 && ! dpkg -s "$package" >/dev/null 2>&1 && available+=("$package")
+  done
+  if [ ${#available[@]} -eq 0 ]; then say "All needed firmware is already installed."; return; fi
+  say "Installing: ${available[*]}"
+  apt-get install -qy --no-install-recommends "${available[@]}" || { failed=1; notes+=("Some packages could not be installed."); }
+}
+
+# --- fixes for particular machines -----------------------------------------
+
+# Hands the kernel an extra firmware table from the start of the initramfs.
+fix_lenovo_82gk_touchpad() {
+  [ "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" = 82GK ] || return
+  say "Lenovo 300e 2nd Gen: applying the trackpad fix."
+  install -Dm644 "$here/firmware/lenovo-82gk/touchpad.aml" /usr/local/lib/kiosk/acpi/kernel/firmware/acpi/kiosk-touchpad.aml
+  cat > /etc/initramfs-tools/hooks/kiosk-acpi <<'HOOK'
+#!/bin/sh
+[ "$1" = prereqs ] && exit 0
+. /usr/share/initramfs-tools/hook-functions
+archive=$(mktemp)
+(cd /usr/local/lib/kiosk/acpi && find kernel | LC_ALL=C sort | cpio --quiet -o -H newc -R 0:0) > "$archive"
+prepend_earlyinitramfs "$archive"
+rm -f "$archive"
+HOOK
+  chmod 755 /etc/initramfs-tools/hooks/kiosk-acpi
+  update-initramfs -u || { failed=1; return; }
+  if mokutil --sb-state 2>/dev/null | grep -q enabled; then
+    notes+=("Secure Boot is on, which stops the trackpad fix from loading. Turn it off in the BIOS to use the trackpad.")
+  elif ! has_input ID_INPUT_TOUCHPAD; then
+    notes+=("The trackpad fix is installed and starts working after a restart.")
+  fi
+}
+
+has_input() {
+  local node
+  for node in /dev/input/event*; do
+    udevadm info --query=property --name="$node" 2>/dev/null | grep -q "^$1=1" && return 0
+  done
+  return 1
+}
+
+check_result() {
+  local missing
+  # A name of "UNKNOWN" or an optional debug file is not worth worrying anyone about.
+  missing=$(dmesg | grep -oP 'firmware: failed to load \K\S+' | grep -vE 'debug|ip_discovery' | sort -u | head -5 | paste -sd ' ')
+  [ -n "$missing" ] && notes+=("Before this ran, the kernel was missing: $missing. Restart to load anything newly installed.")
+  if compgen -G '/sys/class/power_supply/BAT*' >/dev/null && ! has_input ID_INPUT_TOUCHPAD && [ ! -e /etc/initramfs-tools/hooks/kiosk-acpi ]; then
+    notes+=("No trackpad was found.")
+  fi
+}
+
+json() { ruby -rjson -e 'puts JSON.generate(ARGV)' -- "$@"; }
+
+failed=0
+apt-get update -q || say "Could not refresh the package list; using the last one."
+enable_firmware_section
+detect_pci
+detect_usb
+detect_cpu
+install_wanted
+fix_lenovo_82gk_touchpad
+check_result
+
+mkdir -p /var/lib/kiosk
+printf '{"checked_at":"%s","packages":%s,"notes":%s}\n' "$(date -u +%FT%TZ)" "$(json "${wanted[@]}")" "$(json "${notes[@]}")" > /var/lib/kiosk/drivers.json
+for note in "${notes[@]}"; do say "Note: $note"; done
+exit $failed
