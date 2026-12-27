@@ -136,6 +136,7 @@ admin has to give them a role, for every kiosk or for one group.
 | See kiosks, status and previews | ✓ | ✓ | ✓ | ✓ |
 | Pause, lock, panic, reload, restart, power off | | ✓ | ✓ | ✓ |
 | Open a quick link on a kiosk | | ✓ | ✓ | ✓ |
+| Change one kiosk's brightness and volume | | ✓ | ✓ | ✓ |
 | Full screenshots and live camera | | ✓ | ✓ | ✓ |
 | Change settings; add, move and remove kiosks | | | ✓ | ✓ |
 | Open the staff menu, install drivers, update | | | ✓ | ✓ |

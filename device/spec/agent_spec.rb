@@ -7,7 +7,7 @@ require "kiosk/web_socket"
 require "kiosk/key_drive"
 require "kiosk/staff_log"
 require "kiosk/system"
-require "kiosk/browser"
+require "kiosk/controller"
 require "tmpdir"
 
 RSpec.describe Kiosk::Allowlist do
@@ -262,5 +262,23 @@ RSpec.describe Kiosk::Browser, "history" do
     browser.send(:next_page, { "url" => "https://example.com/", "loaderId" => "new" })
     3.times { browser.forget_past }
     expect(resets).to eq 1
+  end
+end
+
+RSpec.describe Kiosk::Controller do
+  it "keeps a level set at the kiosk until the dashboard has heard of it" do
+    Dir.mktmpdir do |folder|
+      log = Kiosk::StaffLog.new("#{folder}/log.json")
+      controller = described_class.allocate
+      controller.instance_variable_set(:@staff_log, log)
+      state = { "settings" => { "volume" => 70, "brightness" => 80 } }
+      log.add("volume_changed", detail: "20%")
+      event = log.add("volume_changed", detail: "35%")
+      log.add("wifi_joined", detail: "5")
+      expect(controller.send(:with_unsent_levels, state)["settings"]).to eq("volume" => 35, "brightness" => 80)
+      log.each { |sent| log.recorded(sent["id"]) }
+      expect(controller.send(:with_unsent_levels, state)).to eq state
+      expect(event[:detail]).to eq "35%"
+    end
   end
 end

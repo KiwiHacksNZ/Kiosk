@@ -61,6 +61,19 @@ RSpec.describe DeviceChannel, type: :channel do
       expect(key.reload.last_used_at).to be_present
     end
 
+    it "makes a level set there the kiosk's own, once" do
+      volume = event.merge(action_taken: "volume_changed", detail: "35%")
+      perform :staff_event, **volume
+      expect(kiosk.reload.settings).to include("volume" => 35)
+      kiosk.update!(settings: { "volume" => 60 })
+      perform :staff_event, **volume
+      expect(kiosk.reload.settings).to eq("volume" => 60)
+
+      [ "900%", "loud", nil ].each { |detail| perform :staff_event, **volume, id: SecureRandom.uuid, detail: }
+      perform :staff_event, **event, id: SecureRandom.uuid, detail: "5%"
+      expect(kiosk.reload.settings).to eq("volume" => 60)
+    end
+
     it "cannot be used to write other kinds of entry" do
       perform :staff_event, **event, action_taken: "user.role_changed"
       expect(AuditEvent.count).to eq 0

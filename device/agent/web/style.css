@@ -22,6 +22,8 @@ input.code { font-family: ui-monospace, monospace; letter-spacing: .15em; text-t
 .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .keypad.letters { grid-template-columns: repeat(7, 1fr); }
 .keypad button { min-height: 60px; padding: 0; }
+label { display: grid; grid-template-columns: 1fr auto; font-weight: 600; }
+input[type="range"] { grid-column: 1 / -1; padding: 0; border: 0; background: none; accent-color: #2e522b; touch-action: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .networks { display: grid; gap: 8px; max-height: 45vh; overflow: auto; }
 .networks button { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; font-weight: 500; }

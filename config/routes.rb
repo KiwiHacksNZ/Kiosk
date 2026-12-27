@@ -7,6 +7,7 @@ Rails.application.routes.draw do
       get :settings, action: :edit_settings
       patch :settings, action: :update_settings
       patch :mode
+      patch :level
       patch :assign_link
       post :code
       post :command

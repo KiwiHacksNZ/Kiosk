@@ -95,6 +95,18 @@ class Kiosk < ApplicationRecord
       .slice(*SettingDefinition.keys)
   end
 
+  # These two are changed in the room as well as here.
+  LEVELS = %w[brightness volume].freeze
+
+  # Set with the sliders in the staff menu.
+  def adjusted_there!(level, value)
+    return unless level.in?(LEVELS)
+
+    with_lock { update!(settings: settings.merge(level => SettingDefinition.fetch(level).cast(value))) }
+  rescue ArgumentError
+    nil # Not a value we would have accepted from a person either.
+  end
+
   # --- what the device is told -------------------------------------------
 
   def state_payload

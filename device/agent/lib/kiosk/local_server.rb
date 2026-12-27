@@ -109,6 +109,10 @@ module Kiosk
     def staff(request, input)
       case request
       when "status" then kiosk.diagnostics
+      when "levels" then kiosk.levels
+      when "adjust"
+        kiosk.adjust(input["name"], input["value"])
+        {}
       when "networks" then { networks: System.wifi_networks }
       when "join"
         error = System.join_wifi(input["ssid"].to_s, input["password"].to_s)

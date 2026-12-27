@@ -43,6 +43,23 @@ RSpec.describe "Access", type: :request do
     expect(Command.count).to eq 0
   end
 
+  it "lets operators set the brightness and volume, and nothing else that way" do
+    sign_in_as mine => "operator"
+    patch level_kiosk_path(my_kiosk), params: { level: "volume", value: "35" }
+    expect(my_kiosk.reload.settings).to eq("volume" => 35)
+    expect(AuditEvent.last).to have_attributes(action: "kiosk.settings_changed", details: { "settings" => [ "volume" ] })
+    patch level_kiosk_path(my_kiosk), params: { level: "brightness", value: "0" }
+    patch level_kiosk_path(my_kiosk), params: { level: "home_url", value: "https://evil.example" }
+    expect(response).to have_http_status(:bad_request)
+    patch level_kiosk_path(their_kiosk), params: { level: "volume", value: "35" }
+    expect(response).to have_http_status(:not_found)
+    expect([ my_kiosk, their_kiosk ].map { |kiosk| kiosk.reload.settings }).to eq [ { "volume" => 35 }, {} ]
+
+    sign_in_as "viewer"
+    patch level_kiosk_path(my_kiosk), params: { level: "volume", value: "1" }
+    expect(response).to have_http_status(:forbidden)
+  end
+
   it "stops a manager moving a kiosk into a group they don't manage" do
     sign_in_as mine => "manager"
     patch kiosk_path(my_kiosk), params: { kiosk: { name: "My kiosk", group_id: theirs.id } }

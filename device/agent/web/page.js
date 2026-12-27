@@ -50,6 +50,18 @@ const scan = async () => {
   }));
 };
 
+const showLevel = (slider) => { slider.parentElement.querySelector("output").textContent = `${slider.value}%`; };
+const readLevels = async () => {
+  const found = await staff("levels");
+  complain($("#levels"), found.error || (found.muted ? "The speakers are switched off on the dashboard." : ""));
+  if (found.error) return;
+  document.querySelectorAll("#levels input").forEach((slider) => {
+    slider.value = found[slider.name];
+    slider.closest("label").hidden = slider.name === "brightness" && !found.dimmable;
+    showLevel(slider);
+  });
+};
+
 const names = (inputs, kind) => inputs.filter((input) => input.kind === kind).map((input) => input.name).join(", ") || "None found";
 const refresh = async () => {
   const found = await staff("status");
@@ -129,9 +141,17 @@ const stopCamera = () => {
 };
 
 if ($("#menu")) {
-  const open = { wifi: scan, details: refresh, tests: () => { $("#heard").textContent = ""; tests.touch(); } };
+  const open = { wifi: scan, levels: readLevels, details: refresh, tests: () => { $("#heard").textContent = ""; tests.touch(); } };
   document.querySelectorAll("[data-show]").forEach((button) => {
     button.onclick = () => { stopCamera(); show(button.dataset.show); open[button.dataset.show]?.(); };
+  });
+  document.querySelectorAll("#levels input").forEach((slider) => {
+    slider.oninput = () => showLevel(slider);
+    slider.onchange = async () => {
+      const { error } = await staff("adjust", { name: slider.name, value: slider.valueAsNumber });
+      if (error) complain($("#levels"), error);
+      else if (slider.name === "volume") tests.sound(); // So you can hear what you chose.
+    };
   });
   document.querySelectorAll("[data-test]").forEach((button) => { button.onclick = tests[button.dataset.test]; });
   document.querySelectorAll("[data-do]").forEach((button) => {

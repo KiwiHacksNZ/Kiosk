@@ -92,6 +92,20 @@ class KiosksController < ApplicationController
     redirect_back_or_to @kiosk, status: :see_other
   end
 
+  # The brightness and volume sliders. Setting them here gives this kiosk its own value.
+  def level
+    authorize! :operator, @kiosk.group
+    raise ActionController::BadRequest unless params[:level].in?(Kiosk::LEVELS)
+
+    if @kiosk.assign_settings(params[:level] => { "value" => params[:value].to_s })
+      @kiosk.save!
+      audit "kiosk.settings_changed", kiosk: @kiosk, settings: [ params[:level] ]
+      redirect_to @kiosk, status: :see_other
+    else
+      redirect_to @kiosk, alert: @kiosk.setting_errors.to_sentence, status: :see_other
+    end
+  end
+
   def assign_link
     authorize! :operator, @kiosk.group
     link = QuickLink.find(params[:quick_link_id])

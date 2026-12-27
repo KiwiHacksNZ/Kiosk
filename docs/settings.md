@@ -62,6 +62,10 @@ wake it.
 | Brightness | 80% | 5 to 100% |
 | Low power mode | On | |
 
+Volume and brightness also have sliders on each kiosk's page and in its
+[staff menu](staff-menu.md). Moving one gives that kiosk its own value, so it no longer
+follows its group for that setting.
+
 ### Choosing a camera
 
 Pick from the cameras your kiosks have reported. The numbers after a name, such as

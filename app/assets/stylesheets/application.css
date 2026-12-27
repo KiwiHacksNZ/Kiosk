@@ -176,6 +176,8 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: #2e522b; margi
 .setting-control { display: grid; gap: 8px; justify-items: start; }
 .setting-control > .field-value { width: 100%; border: 0; margin: 0; padding: 0; min-width: 0; }
 .setting-control fieldset:disabled { opacity: .55; }
+.level { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; }
+.level input[type="range"] { grid-column: 1 / -1; padding: 0; border: 0; background: none; accent-color: #2e522b; }
 .with-unit { display: flex; align-items: center; gap: 8px; }
 .with-unit input { max-width: 110px; }
 .source { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; color: var(--text); }

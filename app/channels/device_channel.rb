@@ -48,8 +48,9 @@ class DeviceChannel < ApplicationCable::Channel
   # Answered, because the kiosk keeps these until it knows they are recorded.
   def staff_event(data)
     with_kiosk do |kiosk|
-      AuditEvent.record_from_kiosk!(kiosk, **data.slice("id", "action_taken", "at", "key_id", "key_name", "detail")
+      recorded = AuditEvent.record_from_kiosk!(kiosk, **data.slice("id", "action_taken", "at", "key_id", "key_name", "detail")
         .transform_keys { |key| key == "action_taken" ? :action : key.to_sym })
+      kiosk.adjusted_there!(data["action_taken"].delete_suffix("_changed"), data["detail"].to_s.delete_suffix("%")) if recorded
       transmit({ type: "recorded", id: data["id"] })
     end
   end

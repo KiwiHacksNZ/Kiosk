@@ -30,6 +30,8 @@ module Kiosk
     STUCK_AFTER = 90
     # A key forgotten in a kiosk should not leave the menu open for the next person.
     STAFF_IDLE = 300
+    # What the staff menu can change, with the same limits as the dashboard.
+    LEVELS = { "brightness" => 5..100, "volume" => 0..100 }.freeze
 
     attr_reader :state
 
@@ -104,6 +106,30 @@ module Kiosk
       send_staff_event(@staff_log.add(action, key: @staff, detail:))
     end
 
+    def levels
+      { brightness: settings.fetch("brightness", 80), volume: settings.fetch("volume", 70),
+        dimmable: System.backlights.any?, muted: settings["speakers_enabled"] == false }
+    end
+
+    # Takes effect here at once, network or not. The record of it is also how the
+    # dashboard learns the new value and makes it this kiosk's own setting.
+    def adjust(name, value)
+      return unless LEVELS.key?(name) && value.is_a?(Numeric)
+
+      value = value.round.clamp(LEVELS[name])
+      staff_action("#{name}_changed", "#{value}%")
+      @lock.synchronize do
+        next unless @staff
+
+        @state = with_unsent_levels(@state)
+        @applied &&= @applied.merge("settings" => settings)
+        save_state
+      end
+      return System.brightness = value if name == "brightness"
+
+      System.set_sound(speakers: settings.fetch("speakers_enabled", true), microphone: settings.fetch("microphone_enabled", true), volume: value)
+    end
+
     def staff_name = @staff&.fetch("name")
 
     def leave_staff_menu
@@ -171,7 +197,7 @@ module Kiosk
         was_showing = home
         # Being shut down while the menu is open means now, not afterwards.
         close_staff_menu("the kiosk was #{{ 'panic' => 'panicked' }.fetch(state['mode'], state['mode'])}") if @staff && state.fetch("mode", "active") != mode && state["mode"] != "active"
-        @state = state
+        @state = state = with_unsent_levels(state)
         close_staff_menu("the key was revoked") if @staff && !staff_key_valid?
         apply_inputs
         save_state
@@ -187,6 +213,16 @@ module Kiosk
         apply_hardware if settings != @applied&.fetch("settings", nil)
         @applied = state
       end
+    end
+
+    # What staff set here stands until the dashboard has heard about it.
+    def with_unsent_levels(state)
+      changes = {}
+      @staff_log.each do |event|
+        name = event["action_taken"].delete_suffix("_changed")
+        changes[name] = event["detail"].to_i if LEVELS.key?(name)
+      end
+      changes.empty? || !state["settings"] ? state : state.merge("settings" => state["settings"].merge(changes))
     end
 
     def apply_inputs
@@ -309,6 +345,7 @@ module Kiosk
         attached = @browser.ensure_attached
         revive_browser(attached)
         settle
+        @browser.forget_past if attached
         apply_sound if @sound_pending && attached
         next unless attached
 
@@ -345,7 +382,6 @@ module Kiosk
         @reset_at = @refreshed_at = now
         settings["clear_data_on_idle"] ? @browser.clear_data : go_home
       elsif settings["refresh_minutes"].to_i.positive? && idle >= 30 && now - @refreshed_at >= settings["refresh_minutes"] * 60
-        @browser.forget_past if attached
         @refreshed_at = now
         @browser.reload
       end

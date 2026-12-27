@@ -4,6 +4,8 @@ A page on the kiosk itself for when something needs fixing in person:
 
 - Connection, version, address, Wi-Fi, battery, temperature and recent messages
 - Joining a different Wi-Fi network
+- Brightness and volume. Changes take effect at once, with or without a network, and
+  become that kiosk's own setting on the dashboard once it can be told
 - Testing the touchscreen, keyboard and trackpad
 - Restarting the browser, restarting the device, powering off
 
@@ -50,7 +52,7 @@ nothing else can be reached from it. Afterwards the kiosk goes back to being shu
 
 ## What is recorded
 
-Opening, closing, refused keys, joining Wi-Fi, restarts and power-offs, each with the
+Opening, closing, refused keys, joining Wi-Fi, brightness, volume, restarts and power-offs, each with the
 name of the key or person. Kiosks keep these while offline and send them later.
 
 A kiosk that has never reached the dashboard shows the menu to anybody, because it may

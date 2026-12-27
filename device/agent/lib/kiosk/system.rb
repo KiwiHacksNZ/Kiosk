@@ -127,7 +127,7 @@ module Kiosk
         cpu: File.read("/proc/cpuinfo")[/^model name\s*:\s*(.+)$/, 1],
         memory_mb: File.read("/proc/meminfo")[/MemTotal:\s+(\d+)/, 1].to_i / 1024,
         os: release["PRETTY_NAME"], kernel: Etc.uname[:release],
-        cameras:,
+        cameras:, dimmable: backlights.any?,
         drivers:
       }
     end

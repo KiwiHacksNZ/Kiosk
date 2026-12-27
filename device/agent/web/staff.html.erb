@@ -4,6 +4,7 @@
   <p>Dashboard: <strong><%= kiosk.connected? ? "connected" : "not connected" %></strong><% if kiosk.staff_name %><br>Opened by <%= h(kiosk.staff_name) %><% end %></p>
   <div class="choices">
     <button data-show="wifi">Wi-Fi</button>
+    <button data-show="levels">Brightness and volume</button>
     <button data-show="details">Details</button>
     <button data-show="tests">Test the hardware</button>
     <button data-do="restart_browser">Restart browser</button>
@@ -17,6 +18,13 @@
   <p class="error" role="alert"></p>
   <div class="networks" aria-label="Wi-Fi networks"></div>
   <div class="actions"><button data-show="wifi">Look again</button><button data-show="menu">Back</button></div>
+</section>
+<section class="panel" id="levels" hidden>
+  <h1>Brightness and volume</h1>
+  <label>Brightness <output></output><input type="range" name="brightness" min="5" max="100" step="5"></label>
+  <label>Volume <output></output><input type="range" name="volume" min="0" max="100" step="5"></label>
+  <p class="error" role="alert"></p>
+  <div class="actions"><button data-test="sound">Play a sound</button><button data-show="menu">Back</button></div>
 </section>
 <form class="panel" id="join" hidden>
   <h1>Join <span></span></h1>

@@ -25,6 +25,22 @@
           <%= render "quick_links/chips", links: @links, target: @kiosk, path: assign_link_kiosk_path(@kiosk) %>
         </section>
 
+        <section class="card">
+          <h2>Brightness and volume</h2>
+          <% Kiosk::LEVELS.each do |level| %>
+            <% next if level == "brightness" && @kiosk.hardware["dimmable"] == false %>
+            <% definition, value = SettingDefinition.fetch(level), @kiosk.effective(level) %>
+            <%= form_with url: level_kiosk_path(@kiosk), method: :patch, id: "level-#{level}", class: "level", data: { controller: "level" } do %>
+              <%= hidden_field_tag :level, level, id: nil %>
+              <label for="<%= level %>"><%= definition.label %></label><output data-level-target="output"><%= value %>%</output>
+              <input type="range" id="<%= level %>" name="value" value="<%= value %>" min="<%= definition.range.min %>" max="<%= definition.range.max %>" data-action="input->level#show change->level#save">
+            <% end %>
+          <% end %>
+          <% if @kiosk.hardware["dimmable"] == false %><p class="muted small">This display's brightness can't be changed from here.</p><% end %>
+          <% unless @kiosk.effective(:speakers_enabled) %><p class="muted small">The speakers are switched off in this kiosk's settings.</p><% end %>
+          <% unless @kiosk.online? %><p class="muted small">Changes take effect when it reconnects.</p><% end %>
+        </section>
+
         <% if manage || @kiosk.telemetry["staff_key"] %>
           <section class="card">
             <h2>Staff menu</h2>
