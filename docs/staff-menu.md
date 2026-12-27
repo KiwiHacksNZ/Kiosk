@@ -3,7 +3,8 @@
 A page on the kiosk itself for when something needs fixing in person:
 
 - Connection, version, address, Wi-Fi, battery, temperature and recent messages
-- Joining a different Wi-Fi network
+- Joining a different Wi-Fi network, or the same one with a new password. If it does not
+  work, the kiosk goes back to the network it had
 - Brightness and volume. Changes take effect at once, with or without a network, and
   become that kiosk's own setting on the dashboard once it can be told
 - Testing the touchscreen, trackpad, speakers and cameras. With more than one camera,

@@ -77,11 +77,48 @@ module Kiosk
       end.sort_by { |network| -network[:signal] }.uniq { |network| network[:ssid] }
     end
 
+    # Returns what went wrong, if anything did.
+    #
+    # `nmcli device wifi connect` cannot give a new password to a network it already
+    # knows, even one that was only mistyped before. So this saves a new connection,
+    # and keeps it in place of the old one only if it works.
     def join_wifi(ssid, password)
-      arguments = [ "nmcli", "--wait", "30", "device", "wifi", "connect", ssid ]
-      arguments.push("password", password) unless password.empty?
-      output, status = Open3.capture2e(*arguments)
-      status.success? ? nil : (output[/Error: (.+)/, 1] || "Could not connect.")
+      return nmcli("--wait", "30", "device", "wifi", "connect", ssid).then { |output, joined| joined ? nil : wifi_error(output) } if password.empty?
+
+      output, saved = nmcli("connection", "add", "type", "wifi", "con-name", ssid, "ssid", ssid,
+        "wifi-sec.key-mgmt", wifi_key_type(ssid), "wifi-sec.psk", password)
+      id = output[/\h{8}(-\h{4}){3}-\h{12}/]
+      return "That is not a Wi-Fi password. They have at least 8 characters." unless saved && id
+
+      output, joined = nmcli("--wait", "30", "connection", "up", "uuid", id)
+      forget_wifi(joined ? wifi_connections(ssid) - [ id ] : [ id ])
+      wifi_error(output) unless joined
+    end
+
+    def nmcli(*arguments)
+      output, status = Open3.capture2e("nmcli", *arguments)
+      [ output, status.success? ]
+    end
+
+    # Networks that also take WPA2 are joined that way, which more adapters can do.
+    def wifi_key_type(ssid)
+      output, = nmcli("--terse", "--escape", "no", "--fields", "SECURITY,SSID", "device", "wifi", "list", "--rescan", "no")
+      kinds = output.lines(chomp: true).map { |line| line.split(":", 2) }.select { |_, name| name == ssid }.map(&:first)
+      kinds.any? && kinds.all? { |kind| kind.split == [ "WPA3" ] } ? "sae" : "wpa-psk"
+    end
+
+    def wifi_connections(ssid)
+      output, = nmcli("--terse", "--fields", "UUID,TYPE", "connection", "show")
+      output.lines(chomp: true).filter_map { |line| line.delete_suffix(":802-11-wireless") if line.end_with?(":802-11-wireless") }
+        .select { |id| nmcli("--escape", "no", "--get-values", "802-11-wireless.ssid", "connection", "show", "uuid", id).first.chomp == ssid }
+    end
+
+    def forget_wifi(ids) = ids.each { |id| nmcli("connection", "delete", "uuid", id) }
+
+    def wifi_error(output)
+      return "Could not join. Check the password." if output.match?(/secrets were required|password.*not given/i)
+
+      output[/Error: (.+)/, 1] || "Could not connect."
     end
 
     # --- reporting ---------------------------------------------------------

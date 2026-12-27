@@ -355,3 +355,45 @@ RSpec.describe Kiosk::LocalServer do
     expect(wanted.reject { |id| pages.include?(%(id="#{id}")) }).to eq []
   end
 end
+
+RSpec.describe Kiosk::System, "joining Wi-Fi" do
+  old, new = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
+
+  # Plays the part of NetworkManager, which already knows this network.
+  def pretend(old, new, works:, security: "WPA2")
+    @asked = asked = []
+    allow(described_class).to receive(:nmcli) do |*arguments|
+      asked << arguments.join(" ")
+      case arguments.join(" ")
+      when /connection add/ then [ "Connection 'Hall' (#{new}) successfully added.", true ]
+      when /connection up/ then [ "Error: Connection activation failed: Secrets were required, but not provided.", works ]
+      when /wifi list/ then [ "#{security}:Hall\nWPA3:Other\n", true ]
+      when /UUID,TYPE/ then [ "#{old}:802-11-wireless\n#{new}:802-11-wireless\n9:loopback\n", true ]
+      when /get-values/ then [ "Hall\n", true ]
+      else [ "", true ]
+      end
+    end
+  end
+
+  def deleted = @asked.grep(/connection delete/).map { |command| command.split.last }
+
+  it "replaces what it knew about a network once the new password works" do
+    pretend(old, new, works: true)
+    expect(described_class.join_wifi("Hall", "new password")).to be_nil
+    expect(deleted).to eq [ old ]
+  end
+
+  it "keeps what it knew when the new password is wrong" do
+    pretend(old, new, works: false)
+    expect(described_class.join_wifi("Hall", "mistyped")).to eq "Could not join. Check the password."
+    expect(deleted).to eq [ new ]
+  end
+
+  it "uses WPA3 only where there is nothing else" do
+    { "WPA2" => "wpa-psk", "WPA2 WPA3" => "wpa-psk", "WPA3" => "sae" }.each do |security, wanted|
+      pretend(old, new, works: true, security:)
+      described_class.join_wifi("Hall", "password")
+      expect(@asked.grep(/connection add/).first).to include "key-mgmt #{wanted} "
+    end
+  end
+end
