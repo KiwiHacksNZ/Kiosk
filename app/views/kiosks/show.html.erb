@@ -105,7 +105,7 @@
           <% { "touch" => "Touchscreen", "keyboard" => "Keyboard", "pointer" => "Trackpad" }.each do |kind, label| %>
             <dt><%= label %></dt><dd><%= inputs[kind] ? "Found" : tag.span("Not found", class: "low") %></dd>
           <% end %>
-          <dt>Camera</dt><dd><%= @kiosk.cameras.any? ? @kiosk.cameras.to_sentence : tag.span("Not found", class: "low") %></dd>
+          <dt>Camera</dt><dd><%= @kiosk.cameras.any? ? @kiosk.cameras.map { |name| name.in?(@kiosk.effective(:blocked_cameras)) ? "#{name}, turned off" : name }.join("; ") : tag.span("Not found", class: "low") %></dd>
           <% if (blocked = Array(hw["blocked_usb"])).any? %>
             <dt>Blocked USB</dt><dd><%= tag.span(blocked.to_sentence, class: "low") %></dd>
           <% end %>

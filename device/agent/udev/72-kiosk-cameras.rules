@@ -1,0 +1,3 @@
+# Which cameras the browser may open is up to the agent, through the "video"
+# group. Without this, signing in would hand the kiosk user every one of them.
+SUBSYSTEM=="video4linux", TAG-="uaccess"

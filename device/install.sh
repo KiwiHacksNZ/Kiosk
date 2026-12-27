@@ -195,7 +195,7 @@ install_agent() {
   install -m644 /opt/kiosk/current/systemd/*.service /etc/systemd/system/
   install -m644 /opt/kiosk/current/udev/*.rules /etc/udev/rules.d/
   udevadm control --reload
-  udevadm trigger --action=change --subsystem-match=input
+  udevadm trigger --action=change --subsystem-match=input --subsystem-match=video4linux
   # Keyboards and mice on USB stop working from now on. A touchscreen may be on
   # USB too, so note which ones are here.
   [ -e /var/lib/kiosk/usb-touchscreens.json ] ||
@@ -355,7 +355,7 @@ uninstall() {
     sleep.target suspend.target hibernate.target hybrid-sleep.target
   rm -rf /opt/kiosk /etc/kiosk /var/lib/kiosk /var/lib/kiosk-browser /etc/chromium/policies/managed/kiosk.json /etc/pam.d/kiosk \
     /etc/systemd/system/kiosk-{agent,browser,firewall}.service /etc/systemd/{logind,system,journald}.conf.d/kiosk.conf \
-    /etc/sysctl.d/90-kiosk.conf /etc/default/grub.d/kiosk.cfg /etc/udev/rules.d/90-kiosk-input.rules /etc/grub.d/01_kiosk
+    /etc/sysctl.d/90-kiosk.conf /etc/default/grub.d/kiosk.cfg /etc/udev/rules.d/{72-kiosk-cameras,90-kiosk-input}.rules /etc/grub.d/01_kiosk
   userdel kiosk 2>/dev/null || true
   [ ! -e /etc/default/grub ] || update-grub
   systemctl daemon-reload

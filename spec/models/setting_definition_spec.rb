@@ -18,5 +18,9 @@ RSpec.describe SettingDefinition do
     expect(kiosk.assign_settings("camera_name" => { "value" => " Back (1:3) " })).to be true
     expect(kiosk.state_payload[:settings]["camera_name"]).to eq "Back (1:3)"
     expect(kiosk.assign_settings("camera_name" => { "value" => "x" * 201 })).to be false
+
+    kiosk = Kiosk.find(kiosk.id)
+    expect(kiosk.assign_settings("blocked_cameras" => { "value" => [ "", "Front (1:2)", "Front (1:2)" ] })).to be true
+    expect(kiosk.state_payload[:settings]["blocked_cameras"]).to eq [ "Front (1:2)" ]
   end
 end

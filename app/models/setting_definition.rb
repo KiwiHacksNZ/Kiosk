@@ -37,6 +37,11 @@ class SettingDefinition
         raise ArgumentError, "#{label} is too long" if name.length > 200
 
         name
+      when :cameras
+        names = Array(value).map { |name| name.to_s.squish }.reject(&:empty?).uniq
+        raise ArgumentError, "#{label}: too many" if names.size > 50 || names.any? { |name| name.length > 200 }
+
+        names
       when :links
         QuickLink.where(id: Array(value).reject(&:blank?)).order(:position, :name).ids
       when :screen
@@ -88,6 +93,8 @@ class SettingDefinition
   define :camera_enabled, :boolean, true, "devices", "Camera"
   define :camera_name, :camera, "", "devices", "Which camera",
     "For kiosks with more than one. Websites, live viewing and the staff menu's test use it. A kiosk without the chosen camera uses its first one."
+  define :blocked_cameras, :cameras, [], "devices", "Cameras to turn off",
+    "Nothing on the kiosk can use or see these, and they can't be viewed from here either."
   define :microphone_enabled, :boolean, true, "devices", "Microphone"
   define :speakers_enabled, :boolean, true, "devices", "Speakers"
   define :auto_grant_permissions, :boolean, true, "devices", "Grant site permissions automatically",

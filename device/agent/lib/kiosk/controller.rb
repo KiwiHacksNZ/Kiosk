@@ -210,12 +210,16 @@ module Kiosk
         settle
 
         policy_changed = BrowserPolicy.write({ "camera_enabled" => true, "microphone_enabled" => true }.merge(settings), Allowlist.new(state.fetch("allowed", {})))
-        @browser.restart if policy_changed && @browser.ready?
+        # Also what ends the use of a camera that has just been turned off.
+        cameras_changed = block_cameras
+        @browser.restart if (policy_changed || cameras_changed) && @browser.ready?
         Kiosk.attempt("Page tools") { @browser.configure_page({ onScreenKeyboard: settings["on_screen_keyboard"] == true }, camera: settings["camera_name"].to_s) }
         apply_hardware if settings != @applied&.fetch("settings", nil)
         @applied = state
       end
     end
+
+    def block_cameras = System.block_cameras(settings.fetch("blocked_cameras", []))
 
     # What staff set here stands until the dashboard has heard about it.
     def with_unsent_levels(state)
@@ -346,15 +350,17 @@ module Kiosk
       @lock.synchronize do
         attached = @browser.ensure_attached
         revive_browser(attached)
+        # One may have been plugged in since.
+        @browser.restart if block_cameras && attached
         settle
         @browser.forget_past if attached
+        @browser.repaint if attached && @inputs.cursor_changed?
         apply_sound if @sound_pending && attached
         next unless attached
 
         idle = @inputs.idle_seconds
         manage_staff_menu(idle) if @staff
         manage_display(idle)
-        @browser.repaint if attached && @inputs.cursor_changed?
         retry_offline if @offline
         manage_inactivity(idle) if open? && enrolled? && !@offline && !@staff
       end

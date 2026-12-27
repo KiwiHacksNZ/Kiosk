@@ -134,12 +134,30 @@ module Kiosk
 
     # Named as Chromium names them, with the USB numbers, because two cameras in
     # one machine are often both called "Integrated Camera".
-    def cameras(root = "/sys/class/video4linux")
+    def cameras(root = "/sys/class/video4linux") = camera_nodes(root).values.uniq
+
+    def camera_nodes(root = "/sys/class/video4linux")
       Dir["#{root}/*/name"].sort.filter_map do |path|
         name = read(path) or next
-        usb = %w[idVendor idProduct].map { |id| read("#{File.dirname(path)}/device/../#{id}") }
-        usb.all? ? "#{name} (#{usb.join(':')})" : name
-      end.uniq
+        folder = File.dirname(path)
+        usb = %w[idVendor idProduct].map { |id| read("#{folder}/device/../#{id}") }
+        [ File.basename(folder), usb.all? ? "#{name} (#{usb.join(':')})" : name ]
+      end.to_h
+    end
+
+    # Takes these cameras away from everyone but root, so that the browser cannot
+    # open them or even see them. Returns whether that changed anything.
+    def block_cameras(names, nodes: camera_nodes, dev: "/dev")
+      nodes.map do |node, name|
+        mode = names.include?(name) ? 0o600 : 0o660
+        path = "#{dev}/#{node}"
+        next false if File.stat(path).mode & 0o777 == mode
+
+        File.chmod(mode, path)
+        true
+      rescue SystemCallError
+        false # Unplugged while we were looking at it.
+      end.any?
     end
 
     def dmi(name)

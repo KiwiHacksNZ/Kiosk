@@ -55,6 +55,7 @@ wake it.
 |---|---|---|
 | Camera | On | |
 | Which camera | the first one found | For kiosks with more than one. See [Choosing a camera](#choosing-a-camera) |
+| Cameras to turn off | none | Nothing on the kiosk can use or see these. Others keep working |
 | Microphone | On | |
 | Speakers | On | |
 | Grant site permissions automatically | On | Allowed sites can use the camera, microphone, location and notifications without asking |
@@ -80,6 +81,11 @@ viewing, stop for ten seconds first.
 - A website with its own camera switcher can still change to another camera.
 - A page from another site embedded inside a website still gets the first camera.
 - Two identical cameras, with the same name and numbers, cannot be told apart.
+
+**Cameras to turn off** goes further: the browser cannot open or list those cameras, so
+neither can any website, the live view or the staff menu. Changing it restarts the
+browser on the kiosk. If the camera you picked above is turned off, the kiosk uses the
+first one left.
 
 ## Screens
 

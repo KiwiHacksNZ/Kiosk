@@ -30,6 +30,14 @@ RSpec.describe "Pages", type: :request do
     options = Nokogiri::HTML(response.body).css("#setting-camera_name option")
     expect(options.map(&:text)).to eq [ "First one found", "Front (1:2)", "Back (1:3)", "Gone (9:9)" ]
     expect(options.find { |option| option["selected"] }.text).to eq "Gone (9:9)"
+
+    patch settings_kiosk_path(online), params: { settings: { blocked_cameras: { inherit: "0", value: [ "", "Back (1:3)" ] } } }
+    expect(online.reload.settings["blocked_cameras"]).to eq [ "Back (1:3)" ]
+    get settings_kiosk_path(online)
+    boxes = Nokogiri::HTML(response.body).css("#setting-blocked_cameras input[type=checkbox]")
+    expect(boxes.to_h { |box| [ box["value"], box.key?("checked") ] }).to eq("Front (1:2)" => false, "Back (1:3)" => true)
+    get kiosk_path(online)
+    expect(response.body).to include("Back (1:3), turned off")
   end
 
   it "turns a camera on, and notes it, only once somebody asks to view it" do

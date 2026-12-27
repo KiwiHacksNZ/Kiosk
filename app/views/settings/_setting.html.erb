@@ -30,6 +30,15 @@
         <textarea id="<%= id %>" name="<%= name %>[value]" rows="6" placeholder="Ctrl+W"><%= value.join("\n") %></textarea>
       <% when :camera %>
         <select id="<%= id %>" name="<%= name %>[value]"><%= options_for_select([ [ "First one found", "" ] ] + (target.cameras | [ value ].compact_blank), value) %></select>
+      <% when :cameras %>
+        <div class="checks" id="<%= id %>">
+          <input type="hidden" name="<%= name %>[value][]" value="">
+          <% names = target.cameras | value %>
+          <% names.each do |camera| %>
+            <label><input type="checkbox" name="<%= name %>[value][]" value="<%= camera %>" <%= "checked" if camera.in?(value) %>> <%= camera %></label>
+          <% end %>
+          <% if names.empty? %><span class="hint">No cameras reported yet.</span><% end %>
+        </div>
       <% when :links %>
         <div class="checks" id="<%= id %>">
           <input type="hidden" name="<%= name %>[value][]" value="">

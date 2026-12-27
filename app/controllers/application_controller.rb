@@ -36,7 +36,7 @@ class ApplicationController < ActionController::Base
 
   def settings_params
     params.fetch(:settings, {}).permit(
-      SettingDefinition::ALL.to_h { |key, definition| [ key, definition.type == :links ? [ :inherit, { value: [] } ] : %i[inherit value] ] }
+      SettingDefinition::ALL.to_h { |key, definition| [ key, definition.type.in?(%i[links cameras]) ? [ :inherit, { value: [] } ] : %i[inherit value] ] }
     ).to_h
   end
 

@@ -227,6 +227,22 @@ RSpec.describe Kiosk::System do
   end
 end
 
+RSpec.describe Kiosk::System, ".block_cameras" do
+  it "closes the chosen cameras, opens the rest, and says when that changed something" do
+    Dir.mktmpdir do |dev|
+      nodes = { "video0" => "Front", "video1" => "Front", "video2" => "Back", "video9" => "Unplugged" }
+      nodes.keys.first(3).each { |node| File.write("#{dev}/#{node}", "", perm: 0o660) && File.chmod(0o660, "#{dev}/#{node}") }
+      modes = -> { nodes.keys.first(3).map { |node| File.stat("#{dev}/#{node}").mode & 0o777 } }
+      expect(described_class.block_cameras([], nodes:, dev:)).to be false
+      expect(described_class.block_cameras([ "Front" ], nodes:, dev:)).to be true
+      expect(modes.call).to eq [ 0o600, 0o600, 0o660 ]
+      expect(described_class.block_cameras([ "Front" ], nodes:, dev:)).to be false
+      expect(described_class.block_cameras([ "Back" ], nodes:, dev:)).to be true
+      expect(modes.call).to eq [ 0o660, 0o660, 0o600 ]
+    end
+  end
+end
+
 RSpec.describe Kiosk::Browser do
   it "keeps its own pages out of reach unless it opened them" do
     browser = described_class.new
