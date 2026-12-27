@@ -215,21 +215,28 @@ install_drivers() {
 # A minimal Debian keeps its Wi-Fi in /etc/network/interfaces, which cannot be
 # changed from the staff menu. Hand it to NetworkManager, from the next boot.
 move_wifi() {
-  local file=/etc/network/interfaces ssid psk
+  local file=/etc/network/interfaces ssid psk made security=()
   systemctl enable NetworkManager
-  [ -e "$file" ] && grep -qE '^\s*iface\s+(?!lo)' -P "$file" || return 0
-  if grep -qE '^\s*iface\s+\S+\s+inet6?\s+static' "$file"; then
+  [ -e "$file" ] && grep -qP '^\s*iface\s+(?!lo\b)' "$file" || return 0
+  if grep -rqsE '^\s*iface\s+\S+\s+inet6?\s+static' "$file" "$file.d"; then
     echo "Leaving $file alone because it sets a fixed address."
     return 0
   fi
-  ssid=$(sed -nE 's/^\s*wpa-ssid\s+(.*\S)\s*$/\1/p' "$file" | head -n1)
-  psk=$(sed -nE 's/^\s*wpa-psk\s+(.*\S)\s*$/\1/p' "$file" | head -n1)
-  ssid=${ssid#\"} ssid=${ssid%\"} psk=${psk#\"} psk=${psk%\"}
-  if [ -n "$ssid" ]; then
-    local security=()
+  if grep -qE '^\s*(wpa|wireless)-' "$file"; then
+    ssid=$(sed -nE 's/^\s*(wpa-ssid|wireless-essid)\s+(.*\S)\s*$/\2/p' "$file" | head -n1)
+    psk=$(sed -nE 's/^\s*wpa-psk\s+(.*\S)\s*$/\1/p' "$file" | head -n1)
+    ssid=${ssid#\"} ssid=${ssid%\"} psk=${psk#\"} psk=${psk%\"}
     [ -n "$psk" ] && security=(wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$psk")
-    (umask 077; nmcli --offline connection add type wifi con-name kiosk-wifi ssid "$ssid" "${security[@]}" \
-      > /etc/NetworkManager/system-connections/kiosk-wifi.nmconnection)
+    made=$(mktemp)
+    # Better the old way than no network at all.
+    if [ -z "$ssid" ] || grep -qE '^\s*(wpa-(conf|eap|identity)|wireless-key)' "$file" ||
+      ! nmcli --offline connection add type wifi con-name kiosk-wifi ssid "$ssid" "${security[@]}" > "$made"; then
+      rm -f "$made"
+      echo "Leaving $file alone because its Wi-Fi could not be moved. The staff menu cannot change it."
+      return 0
+    fi
+    install -m600 "$made" /etc/NetworkManager/system-connections/kiosk-wifi.nmconnection
+    rm -f "$made"
   fi
   [ -e "$file.before-kiosk" ] || cp -p "$file" "$file.before-kiosk"
   printf 'auto lo\niface lo inet loopback\n' > "$file"

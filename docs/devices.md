@@ -107,6 +107,7 @@ firmware. A correction is installed for that model. It needs **Secure Boot turne
 | "This machine has a desktop installed" | Start from Debian without a desktop |
 | Stays "Installing" | Look at the machine's screen, then `/var/log/kiosk-install.log` |
 | Offline | Open the staff menu with a USB key and check the Wi-Fi |
+| The Wi-Fi list in the staff menu is empty | Update its software, then restart it. Setup hands Debian's Wi-Fi to the staff menu, from the next restart. It leaves fixed addresses and office logins as they were, and says so in `/var/log/kiosk-install.log` |
 | A page is missing its map, video or sign-in | Add the site it comes from to Allowed sites |
 | A USB keyboard does nothing | That is the default. Allow it under Settings > Input |
 | A USB touchscreen does nothing | Only one present during setup is recognised. Allow USB keyboards and mice, or set the kiosk up again with it plugged in |
