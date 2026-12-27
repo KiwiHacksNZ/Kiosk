@@ -54,7 +54,7 @@ changes. They differ in what they show and in how the activity log reads.
 | Power off | Operator | Somebody has to switch it on again by hand |
 | Open or close staff menu | Manager to open, operator to close | See [staff-menu.md](staff-menu.md) |
 | Detect and install drivers | Manager | See [devices.md](devices.md#drivers) |
-| Update kiosk software | Manager | Installs the version this dashboard carries |
+| Update software | Manager | Installs this dashboard's version of the kiosk software, and updates to Chromium and Debian, without restarting the device |
 
 An action not collected within a minute or two expires, so a kiosk that was offline
 does not act on it hours later. Drivers and updates wait 30 minutes.

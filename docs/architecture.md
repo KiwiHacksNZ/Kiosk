@@ -38,6 +38,7 @@ One-off actions are `commands` rows instead, with an expiry and a result.
 | To the kiosk | |
 |---|---|
 | `state` | The description above |
+| `software` | The version the dashboard carries, on connecting |
 | `command` | `id`, `kind`, and `by` for the staff menu |
 | `camera` | Keep the camera on for a few more seconds |
 | `recorded` | A staff event is saved and can be forgotten |
@@ -88,4 +89,5 @@ The agent, in `device/agent/lib/kiosk`:
 | `/var/lib/kiosk-browser` | The browser's profile |
 
 `VERSION` is a hash of the agent's files, made when the dashboard packs them. Deploying the
-dashboard publishes a new version; kiosks take it when told to update.
+dashboard publishes a new version; kiosks take it when they next start, or when told
+to update.

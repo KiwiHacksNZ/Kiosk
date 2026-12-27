@@ -111,12 +111,13 @@
           <% end %>
         </dl>
         <% Array(hw.dig("drivers", "notes")).each do |note| %><p class="small"><%= note %></p><% end %>
+        <% outdated = t["agent_version"].present? && t["agent_version"] != DeviceBundle.version %>
+        <% if outdated %><p class="small">New kiosk software is ready. It installs the next time this device restarts, or when you update it.</p><% end %>
         <% if manage %>
           <div class="actions">
             <%= button_to "Detect and install drivers", command_kiosk_path(@kiosk), params: { kind: "install_drivers" }, class: "button", disabled: !@kiosk.online? %>
-            <% if t["agent_version"].present? && t["agent_version"] != DeviceBundle.version %>
-              <%= button_to "Update kiosk software", command_kiosk_path(@kiosk), params: { kind: "update_agent" }, class: "button primary", disabled: !@kiosk.online? %>
-            <% end %>
+            <%= button_to "Update software", command_kiosk_path(@kiosk), params: { kind: "update_agent" }, class: [ "button", ("primary" if outdated) ], disabled: !@kiosk.online?,
+                  form: { data: { turbo_confirm: "Update now? The kiosk can be used while it downloads, then its screen restarts." } } %>
           </div>
         <% end %>
       </section>

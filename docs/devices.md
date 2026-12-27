@@ -76,10 +76,18 @@ firmware. A correction is installed for that model. It needs **Secure Boot turne
 
 ## Updating
 
-- **Kiosk software:** after you deploy a new dashboard, press **Update kiosk software** on
-  a kiosk, a group or all of them. Try one first. Settings and mode are kept.
-- **Debian and Chromium:** security updates install themselves daily. Chromium uses its
-  new version from the next restart, so restart kiosks now and then.
+- **Kiosk software:** a kiosk checks each time it starts, once it reaches the dashboard,
+  and installs the dashboard's version if its own is different. The screen goes blank for
+  a few seconds when it finishes, usually a minute or two after starting. It does this
+  only once per start, so it never interrupts somebody later on. If it fails, the old
+  version carries on, and it tries again after the next restart.
+- **Without restarting:** press **Update software** on a kiosk, or **Update all software**
+  on a group. This also installs any Chromium and Debian updates. People can use the kiosk
+  while it downloads, then its screen restarts. Settings and mode are kept. Only a new
+  Linux kernel still needs a device restart.
+- **Debian and Chromium:** updates install themselves daily, or soon after starting if the
+  kiosk was off at the time. A laptop has to be plugged in. Chromium and the system use
+  their new versions from the next restart, so restart kiosks now and then.
 
 ## Moving, replacing and removing
 

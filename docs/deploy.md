@@ -154,8 +154,8 @@ More in [devices.md](devices.md).
 Push to `main`, or press **Rebuild**. Kiosks carry on while the dashboard restarts and reconnect
 by themselves. A kiosk that is shut down stays shut down.
 
-If something under `device/` changed, press **Update kiosk software** on one kiosk, see that it
-comes back, then do the rest.
+If something under `device/` changed, kiosks take it the next time they start. Restart one, or
+press **Update software** on it, and see that it comes back before the rest do.
 
 To go back: `orchard deploy rollback APP_ID --yes`. A rollback does not undo database changes, so
 make a backup before a big update: `orchard db backup create DB_ID --wait`.

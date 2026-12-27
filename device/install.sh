@@ -146,9 +146,28 @@ enroll() {
 
 # --- software ------------------------------------------------------------------
 
+# Debian's own daily updates often run just after a start, as ours do, and only
+# one can use the package system at a time.
+wait_for_apt() {
+  local tries
+  for tries in $(seq 180); do
+    systemctl show --property=ActiveState apt-daily.service apt-daily-upgrade.service | grep -q =activating || return 0
+    sleep 5
+  done
+  echo "Debian's own updates are still running."
+  return 1
+}
+
 install_packages() {
+  wait_for_apt
   apt-get update -q
-  apt-get install -qy --no-install-recommends \
+  if [ -n "$UPDATE" ]; then
+    # Settings files we changed stay as they are. A package that will not upgrade
+    # should not keep the kiosk's own software back.
+    apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold upgrade -qy --with-new-pkgs ||
+      echo "Some system updates could not be installed."
+  fi
+  apt-get -o DPkg::Lock::Timeout=300 install -qy --no-install-recommends \
     chromium chromium-sandbox cage xwayland ruby curl ca-certificates \
     pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth- \
     network-manager wpasupplicant iw nftables pciutils mokutil cpio initramfs-tools \

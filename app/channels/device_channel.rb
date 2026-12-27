@@ -8,6 +8,8 @@ class DeviceChannel < ApplicationCable::Channel
     stream_for(current_kiosk, coder: ActiveSupport::JSON) { |message| deliver(message) }
     current_kiosk.connected!
     send_state
+    # A kiosk compares this with its own the first time it connects after starting.
+    transmit({ type: "software", version: DeviceBundle.version })
     current_kiosk.commands.deliverable.each { |command| transmit(command.payload) }
   end
 

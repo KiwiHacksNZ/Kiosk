@@ -58,7 +58,7 @@ RSpec.describe DeviceChannel, type: :channel do
     fresh = kiosk.commands.create!(kind: "reload")
     stub_connection current_kiosk: kiosk, current_user: nil
     subscribe
-    expect(transmissions.map { |message| message["type"] }).to eq %w[state command]
+    expect(transmissions.map { |message| message["type"] }).to eq %w[state software command]
     expect(transmissions.last["id"]).to eq fresh.id
     expect(kiosk.reload).to be_online
   end

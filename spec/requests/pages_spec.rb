@@ -51,6 +51,17 @@ RSpec.describe "Pages", type: :request do
     expect(viewings.call).to eq 2
   end
 
+  it "can always update a kiosk, and says when there is something new" do
+    sign_in_as "admin"
+    online.update!(telemetry: { "agent_version" => DeviceBundle.version })
+    get kiosk_path(online)
+    expect(response.body).to include("Update software")
+    expect(response.body).not_to include("New kiosk software is ready")
+    online.update!(telemetry: { "agent_version" => "old" })
+    get kiosk_path(online)
+    expect(response.body).to include("Update software", "New kiosk software is ready")
+  end
+
   it "all render for an admin" do
     sign_in_as "admin"
     Command.create!(kiosk: online, kind: "reload", status: "failed", output: "why")

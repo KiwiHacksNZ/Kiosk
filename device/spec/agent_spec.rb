@@ -266,6 +266,25 @@ RSpec.describe Kiosk::Browser, "history" do
 end
 
 RSpec.describe Kiosk::Controller do
+  it "updates itself once after the machine starts, and only to something different" do
+    Dir.mktmpdir do |folder|
+      stub_const("Kiosk::Controller::UPDATE_CHECKED", "#{folder}/checked")
+      controller = described_class.allocate
+      commands = Queue.new
+      controller.instance_variable_set(:@commands, commands)
+      controller.instance_variable_set(:@version, "old")
+      start = lambda do |*versions|
+        FileUtils.rm_f("#{folder}/checked")
+        versions.each { |version| controller.send(:receive, { "type" => "software", "version" => version }) }
+        Array.new(commands.size) { commands.pop }
+      end
+      expect(start.call("old", "new")).to eq []
+      expect(start.call("new", "newer")).to eq [ { "kind" => "update_agent" } ]
+      controller.instance_variable_set(:@version, "development")
+      expect(start.call("new")).to eq []
+    end
+  end
+
   it "keeps a level set at the kiosk until the dashboard has heard of it" do
     Dir.mktmpdir do |folder|
       log = Kiosk::StaffLog.new("#{folder}/log.json")

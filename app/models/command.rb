@@ -14,7 +14,7 @@ class Command < ApplicationRecord
     "open_menu" => { label: "Open staff menu", ttl: 1.minute },
     "close_menu" => { label: "Close staff menu", ttl: 1.minute },
     "install_drivers" => { label: "Detect and install drivers", ttl: 30.minutes },
-    "update_agent" => { label: "Update kiosk software", ttl: 30.minutes }
+    "update_agent" => { label: "Update software", ttl: 30.minutes }
   }.freeze
   # These change what a kiosk is, or let whoever is standing at it do so.
   MANAGER_KINDS = %w[open_menu install_drivers update_agent].freeze

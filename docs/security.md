@@ -37,7 +37,7 @@ accounts with two-factor sign-in.
 - The kiosk calls the dashboard over HTTPS and keeps one encrypted WebSocket open.
 - It enrols with a one-time code and gets its own token. The dashboard stores only a hash.
 - It accepts a fixed list of instructions. There is no way to send one a shell command.
-- "Update kiosk software" installs what the dashboard serves, as root. **Whoever controls
+- An update installs what the dashboard serves, as root. **Whoever controls
   the dashboard's server controls the kiosks**, so look after its deployment.
 
 ## What it does not protect against

@@ -23,7 +23,7 @@
       <%= button_to "Clear cookies and reload all", fleet_command_path, params: { kind: "clear_data", group_id: @group.id }, class: "button", form: { data: { turbo_confirm: "Sign everyone out of every site on these kiosks?" } } %>
       <%= button_to "Restart all devices", fleet_command_path, params: { kind: "reboot", group_id: @group.id }, class: "button", form: { data: { turbo_confirm: "Restart every device in this group?" } } %>
       <% if manage %>
-        <%= button_to "Update all software", fleet_command_path, params: { kind: "update_agent", group_id: @group.id }, class: "button" %>
+        <%= button_to "Update all software", fleet_command_path, params: { kind: "update_agent", group_id: @group.id }, class: "button", form: { data: { turbo_confirm: "Update every kiosk in this group now? Each screen restarts when it finishes." } } %>
         <%= button_to "Reset every kiosk to group settings", overrides_group_path(@group), method: :delete, class: "button danger", form: { data: { turbo_confirm: "Clear the settings made on each kiosk in this group, so they all follow the group again?" } } %>
       <% end %>
     </div>

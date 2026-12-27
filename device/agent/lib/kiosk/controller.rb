@@ -25,6 +25,8 @@ module Kiosk
     CONFIG = "/etc/kiosk"
     DATA = "/var/lib/kiosk"
     LOCAL = Allowlist::LOCAL
+    # In memory, so it is gone after a restart of the machine but not of the agent.
+    UPDATE_CHECKED = "/run/kiosk-update-checked"
     RETRY_EVERY = 5
     # Long enough for a cold start on a slow machine.
     STUCK_AFTER = 90
@@ -452,6 +454,7 @@ module Kiosk
         apply(message["state"])
         # Also when nothing changed: the dashboard may have missed the last one.
         acknowledge unless @needs_showing
+      when "software" then update_after_start(message["version"])
       when "command" then @commands << message
       when "camera" then @camera_until = now + message["seconds"].to_i.clamp(0, 30)
       when "recorded" then @staff_log.recorded(message["id"])
@@ -511,7 +514,7 @@ module Kiosk
       result(id, "failed", e.message) if id
     end
 
-    def result(id, status, output = nil) = @link.perform("command_result", { id:, status:, output: })
+    def result(id, status, output = nil) = id && @link.perform("command_result", { id:, status:, output: })
 
     def upload(quality)
       response = @link.upload("/device/captures/#{quality}", @browser.screenshot(quality))
@@ -527,22 +530,47 @@ module Kiosk
       result(id, status.success? ? "done" : "failed", output)
     end
 
+    # Only once each time the machine starts: at any other time somebody may be in
+    # the middle of using it, and an update that fails must not be tried for ever.
+    def update_after_start(version)
+      return if File.exist?(UPDATE_CHECKED)
+
+      FileUtils.touch(UPDATE_CHECKED)
+      return if @version == "development" || version == @version
+
+      Kiosk.log "Updating from #{@version} to #{version}"
+      @commands << { "kind" => "update_agent" }
+    end
+
     # The installer replaces this very program, so it runs as its own unit and
     # we report how it went after coming back.
     def update_agent(id)
+      raise "An update is already running" if update_running?
+
+      @updating = true
       result(id, "running")
-      File.write("#{DATA}/update-command", id)
+      id ? File.write("#{DATA}/update-command", id) : FileUtils.rm_f("#{DATA}/update-command")
       FileUtils.rm_f("#{DATA}/update-failed")
       script = Net::HTTP.get_response(URI("#{@server}/install"))
       raise "could not download the update (#{script.code})" unless script.is_a?(Net::HTTPSuccess)
 
       File.write("/run/kiosk-update.sh", script.body, perm: 0o700)
       system("systemd-run", "--unit=kiosk-update", "--collect", "/bin/bash", "/run/kiosk-update.sh", "--update") or raise "could not start the update"
+    rescue StandardError
+      @updating = update_running?
+      raise
     end
 
+    def update_running? = system("systemctl", "is-active", "--quiet", "kiosk-update.service")
+
+    # The update ends by restarting this program. Until then, connecting again only
+    # means that the network or the dashboard went away for a moment.
     def finish_update
-      id = System.read("#{DATA}/update-command") or return
+      return if @updating
+
+      id = System.read("#{DATA}/update-command")
       failure = System.read("#{DATA}/update-failed")
+      Kiosk.log "The update failed: #{failure}" if failure
       result(id, failure ? "failed" : "done", failure || "Now running #{@version}")
       FileUtils.rm_f([ "#{DATA}/update-command", "#{DATA}/update-failed" ])
     end

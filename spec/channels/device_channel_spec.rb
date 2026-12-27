@@ -13,6 +13,11 @@ RSpec.describe DeviceChannel, type: :channel do
     expect(states).to eq([ "panic" ])
   end
 
+  it "says which software it carries when a kiosk connects" do
+    subscribe
+    expect(transmissions).to include("type" => "software", "version" => DeviceBundle.version)
+  end
+
   it "corrects a kiosk that missed a change at its next heartbeat" do
     subscribe
     Kiosk.find(kiosk.id).update_columns(mode: "panic")
