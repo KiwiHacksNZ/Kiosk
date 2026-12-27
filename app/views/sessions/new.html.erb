@@ -1,0 +1,8 @@
+<% content_for :title, "Sign in" %>
+<img src="/mascot.png" alt="">
+<h1>Kiosks</h1>
+<p>Manage every kiosk from one place.</p>
+<%= button_to "Sign in with KiwiHacks", "/auth/kiwihacks", class: "button primary", data: { turbo: false } %>
+<% if Rails.env.local? %>
+  <%= button_to "Development sign-in", development_sign_in_path, class: "button" %>
+<% end %>
