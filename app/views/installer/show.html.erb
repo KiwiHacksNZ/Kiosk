@@ -1,0 +1,26 @@
+<% content_for :title, "Set up a device" %>
+<% content_for :page_class, "narrow" %>
+<div class="page-header"><h1>Set up a device</h1><%= link_to "Add a kiosk", new_kiosk_path, class: "button primary" %></div>
+<p>Every device needs a code. Add a kiosk to get one.</p>
+
+<section class="card">
+  <h2>From Debian</h2>
+  <p>On a machine running Debian 13 without a desktop, run this as root and enter the code:</p>
+  <%= render "installer/command" %>
+  <p class="hint">curl works too: <code>curl -fsSL <%= Rails.configuration.x.app_url %>/install | bash</code></p>
+</section>
+
+<section class="card">
+  <h2>From a USB stick</h2>
+  <ol class="steps">
+    <li><p>Write the kiosk ISO to a USB stick and start the machine from it.</p></li>
+    <li><p>Choose your Wi-Fi, then enter the code.</p></li>
+    <li><p>It installs Debian and the kiosk software by itself.</p></li>
+  </ol>
+  <p class="flash alert">Entering the code erases the machine's internal disk.</p>
+  <% if (url = ENV["KIOSK_ISO_URL"]).present? %>
+    <div><%= link_to "Download the ISO", url, class: "button primary" %></div>
+  <% else %>
+    <p>Build the ISO with <code>iso/build.sh <%= Rails.configuration.x.app_url %></code>, host it somewhere, and set <code>KIOSK_ISO_URL</code> to offer it here.</p>
+  <% end %>
+</section>

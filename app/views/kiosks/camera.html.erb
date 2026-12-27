@@ -1,0 +1,6 @@
+<%= render "header" %>
+<section class="card" data-controller="camera" data-camera-url-value="<%= camera_frame_kiosk_path(@kiosk) %>">
+  <p class="muted">The kiosk tells people nearby that its camera is being viewed. Nothing is recorded. Viewing is noted in the activity log.</p>
+  <img class="live" alt="Live camera on <%= @kiosk.name %>" data-camera-target="image" hidden>
+  <p role="status" data-camera-target="status"><%= @kiosk.online? ? "Starting the camera…" : "This kiosk is offline." %></p>
+</section>

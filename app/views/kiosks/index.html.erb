@@ -1,0 +1,56 @@
+<% content_for :title, "All kiosks" %>
+<%= turbo_stream_from "kiosks" %>
+<div data-controller="refresh" data-refresh-seconds-value="25"></div>
+
+<div class="page-header">
+  <div>
+    <h1>Kiosks</h1>
+    <p><%= @kiosks.count(&:online?) %> of <%= pluralize(@kiosks.size, "kiosk") %> online</p>
+  </div>
+  <% if current_user.can_anywhere?(:manager) %>
+    <%= link_to "Add a kiosk", new_kiosk_path, class: "button primary" %>
+  <% end %>
+</div>
+
+<% if @kiosks.any? && current_user.can_anywhere?(:operator) %>
+  <section class="panic" aria-labelledby="panic-heading">
+    <div>
+      <h2 id="panic-heading">Panic</h2>
+      <p>Turns off all input and shows the shut-down screen, straight away.</p>
+    </div>
+    <%= form_with url: fleet_mode_path, method: :patch do |form| %>
+      <%= form.hidden_field :mode, value: "panic" %>
+      <label class="visually-hidden" for="panic-scope">Which kiosks</label>
+      <%= form.select :group_id, options_from_collection_for_select(current_user.groups_at(:operator).order(:name), :id, :name), { include_blank: "All kiosks" }, id: "panic-scope", style: "width: auto" %>
+      <button class="panic-button">PANIC</button>
+    <% end %>
+    <% if @kiosks.any? { |kiosk| kiosk.mode != "active" } %>
+      <%= button_to "Reopen all", fleet_mode_path, method: :patch, params: { mode: "active" }, class: "button",
+            form: { data: { turbo_confirm: "Reopen every kiosk that is paused, locked or shut down?" } } %>
+    <% end %>
+  </section>
+<% end %>
+
+<% if @kiosks.empty? %>
+  <div class="card empty">
+    <h2>No kiosks yet</h2>
+    <p>Add one here, then run one command on the device and type its code.</p>
+    <%= link_to "Add a kiosk", new_kiosk_path, class: "button primary" if current_user.can_anywhere?(:manager) %>
+  </div>
+<% end %>
+
+<% @kiosks.group_by(&:group).sort_by { |group, _| group ? [ 0, group.name.downcase ] : [ 1, "" ] }.each do |group, kiosks| %>
+  <section class="stack" style="gap: 12px">
+    <div class="group-heading">
+      <h2><%= group ? link_to(group.name, group, style: "color: inherit") : "No group" %></h2>
+      <% if group && current_user.can?(:operator, group) %>
+        <div class="actions wide-actions">
+          <%= button_to "Pause", fleet_mode_path, method: :patch, params: { mode: "paused", group_id: group.id }, class: "button" %>
+          <%= button_to "Reopen", fleet_mode_path, method: :patch, params: { mode: "active", group_id: group.id }, class: "button" %>
+          <%= button_to "Reload", fleet_command_path, params: { kind: "reload", group_id: group.id }, class: "button" %>
+        </div>
+      <% end %>
+    </div>
+    <div class="kiosks"><%= render partial: "kiosks/kiosk", collection: kiosks %></div>
+  </section>
+<% end %>

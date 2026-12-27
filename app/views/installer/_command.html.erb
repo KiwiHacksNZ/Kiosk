@@ -1,0 +1,5 @@
+<% command = "wget -qO- #{Rails.configuration.x.app_url}/install | bash" %>
+<div class="command" data-controller="clipboard">
+  <code data-clipboard-target="source"><%= command %></code>
+  <button type="button" class="button" data-action="clipboard#copy">Copy</button>
+</div>

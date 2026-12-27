@@ -1,0 +1,9 @@
+<%= form_with model: @kiosk, class: "card" do |form| %>
+  <%= render "layouts/errors", record: @kiosk %>
+  <div class="field"><%= form.label :name %><%= form.text_field :name, required: true, maxlength: 80, placeholder: "Front desk", autofocus: true %></div>
+  <div class="field">
+    <%= form.label :group_id, "Group" %>
+    <%= form.collection_select :group_id, current_user.groups_at(:manager).order(:name), :id, :name, { include_blank: ("No group" if current_user.can?(:manager, nil)) } %>
+  </div>
+  <div class="actions"><%= form.submit(@kiosk.persisted? ? "Save" : "Add kiosk", class: "button primary") %></div>
+<% end %>

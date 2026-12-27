@@ -1,0 +1,43 @@
+<% content_for :title, "People" %>
+<div><h1>People</h1><p class="muted">Anyone can sign in with a KiwiHacks Account. They see nothing until they have a role here.</p></div>
+<div class="card flush table-scroll"><table class="stacks">
+  <thead><tr><th>Person</th><th>Every kiosk</th><th>Group access</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+    <% @users.each do |user| %>
+      <tr>
+        <td><strong><%= user.display_name %></strong><br><span class="muted small"><%= user.email %></span></td>
+        <td data-label="Every kiosk">
+          <% if user == current_user %><%= user.role.capitalize %> (you)
+          <% else %>
+            <%= form_with model: user, data: { controller: "autosubmit", action: "change->autosubmit#submit" } do |form| %>
+              <%= form.select :role, User::ROLES.map { |role| [ role.capitalize, role ] }, {}, "aria-label": "Role for #{user.display_name}" %>
+            <% end %>
+          <% end %>
+        </td>
+        <td data-label="Group access"><div class="stack" style="gap: 8px">
+          <% if user.memberships.none? && (user.admin? || @groups.none?) %><span class="muted"><%= user.admin? ? "All groups" : "None" %></span><% end %>
+          <% user.memberships.each do |membership| %>
+            <div class="actions"><span><%= membership.group.name %>: <%= membership.role %></span><%= button_to "Remove", user_membership_path(user, membership), method: :delete, class: "button quiet" %></div>
+          <% end %>
+          <% if @groups.any? && !user.admin? %>
+            <%= form_with url: user_memberships_path(user), scope: :membership, class: "inline" do |form| %>
+              <%= form.collection_select :group_id, @groups, :id, :name, {}, "aria-label": "Group" %>
+              <%= form.select :role, Membership::ROLES.map { |role| [ role.capitalize, role ] }, {}, "aria-label": "Role in group" %>
+              <%= form.submit "Add", class: "button" %>
+            <% end %>
+          <% end %>
+        </div></td>
+        <td><div class="actions"><%= button_to "Remove", user, method: :delete, class: "button danger", form: { data: { turbo_confirm: "Remove #{user.display_name}?" } } unless user == current_user %></div></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table></div>
+<section class="card">
+  <h2>What each role can do</h2>
+  <dl class="pairs">
+    <dt>Viewer</dt><dd>See kiosks, their status and small previews.</dd>
+    <dt>Operator</dt><dd>Also pause, lock, panic, reload, assign quick links, take screenshots and view the camera.</dd>
+    <dt>Manager</dt><dd>Groups only. Also change settings and add or remove kiosks in that group.</dd>
+    <dt>Admin</dt><dd>Everything, including people, screens, links and global defaults.</dd>
+  </dl>
+</section>

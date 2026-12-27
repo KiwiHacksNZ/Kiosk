@@ -1,0 +1,20 @@
+<% content_for :title, "Screens" %>
+<div class="page-header">
+  <div><h1>Screens</h1><p>What a kiosk shows when it is paused, locked or shut down.</p></div>
+  <%= link_to "Add a screen", new_screen_path, class: "button primary" %>
+</div>
+<div class="kiosks">
+  <% @screens.each do |screen| %>
+    <article class="card">
+      <div class="screen-sample" style="background: <%= screen.background %>; color: <%= screen.foreground %>">
+        <% if screen.kind == "page" %><strong>Web page</strong><span style="overflow-wrap: anywhere"><%= screen.url %></span><% else %><strong><%= screen.title %></strong><span><%= screen.body %></span><% end %>
+      </div>
+      <h3><%= screen.name %></h3>
+      <div class="actions">
+        <%= link_to "Edit", edit_screen_path(screen), class: "button" %>
+        <%= button_to "Remove", screen_path(screen), method: :delete, class: "button danger", form: { data: { turbo_confirm: "Remove #{screen.name}? Kiosks using it go back to the built-in screen." } } unless screen.built_in? %>
+      </div>
+    </article>
+  <% end %>
+</div>
+<p class="muted">Choose which screen to use under Screens in the global, group or kiosk settings.</p>

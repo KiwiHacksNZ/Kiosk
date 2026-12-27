@@ -1,0 +1,11 @@
+<%= render "header" %>
+<section class="card">
+  <% captured_at = @kiosk.captures.where(quality: "full").maximum(:created_at) %>
+  <div class="page-header">
+    <p><%= captured_at ? safe_join([ "Taken ", ago(captured_at) ]) : "No full-quality picture yet." %></p>
+    <%= button_to "Take screenshot", command_kiosk_path(@kiosk), params: { kind: "screenshot" }, class: "button primary", disabled: !@kiosk.online? %>
+  </div>
+  <% if captured_at %>
+    <%= image_tag capture_kiosk_path(@kiosk, quality: "full", at: captured_at.to_f), alt: "Screen of #{@kiosk.name}", class: "live" %>
+  <% end %>
+</section>

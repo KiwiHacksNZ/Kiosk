@@ -1,0 +1,45 @@
+<%
+  key = definition.key
+  own = target.overrides?(key)
+  value = target.effective(key)
+  inherited_value, source = target.inherited(key)
+  name, id = "settings[#{key}]", "setting-#{key}"
+%>
+<div class="setting" data-controller="inherit">
+  <div>
+    <label for="<%= id %>"><%= definition.label %></label>
+    <% if definition.help %><p class="hint"><%= definition.help %></p><% end %>
+  </div>
+  <div class="setting-control">
+    <label class="source">
+      <input type="hidden" name="<%= name %>[inherit]" value="1">
+      <input type="checkbox" name="<%= name %>[inherit]" value="0" data-inherit-target="toggle" data-action="inherit#update" <%= "checked" if own %>>
+      <span><%= own ? "Set here" : "Set here instead of #{source.downcase_first}" %></span>
+    </label>
+    <fieldset class="field-value" data-inherit-target="value" <%= "disabled" unless own %>>
+      <% case definition.type %>
+      <% when :boolean %>
+        <select id="<%= id %>" name="<%= name %>[value]"><%= options_for_select([ [ "On", "1" ], [ "Off", "0" ] ], value ? "1" : "0") %></select>
+      <% when :integer %>
+        <span class="with-unit"><input type="number" id="<%= id %>" name="<%= name %>[value]" value="<%= value %>" min="<%= definition.range.min %>" max="<%= definition.range.max %>" required><%= definition.unit %></span>
+      <% when :url %>
+        <input type="url" id="<%= id %>" name="<%= name %>[value]" value="<%= value %>" placeholder="https://example.com">
+      <% when :url_list %>
+        <textarea id="<%= id %>" name="<%= name %>[value]" rows="3" placeholder="example.com&#10;example.com/check-in"><%= value.join("\n") %></textarea>
+      <% when :shortcuts %>
+        <textarea id="<%= id %>" name="<%= name %>[value]" rows="6" placeholder="Ctrl+W"><%= value.join("\n") %></textarea>
+      <% when :links %>
+        <div class="checks" id="<%= id %>">
+          <input type="hidden" name="<%= name %>[value][]" value="">
+          <% QuickLink.ordered.each do |link| %>
+            <label><input type="checkbox" name="<%= name %>[value][]" value="<%= link.id %>" <%= "checked" if link.id.in?(value) %>> <%= link.name %></label>
+          <% end %>
+          <% if QuickLink.none? %><span class="hint">No quick links yet.</span><% end %>
+        </div>
+      <% when :screen %>
+        <% default = Screen.built_in(key.delete_suffix("_screen_id")) %>
+        <select id="<%= id %>" name="<%= name %>[value]"><%= options_from_collection_for_select(Screen.order(:name), :id, :name, value || default.id) %></select>
+      <% end %>
+    </fieldset>
+  </div>
+</div>

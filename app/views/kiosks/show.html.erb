@@ -1,0 +1,114 @@
+<%= render "header" %>
+<div data-controller="refresh" data-refresh-seconds-value="<%= @kiosk.enrolled? ? 25 : 5 %>"></div>
+<% operate = current_user.can?(:operator, @kiosk.group) %>
+<% manage = current_user.can?(:manager, @kiosk.group) %>
+
+<% if (warning = unreached_mode(@kiosk)) %><p class="flash alert"><%= warning %></p><% end %>
+
+<% unless @kiosk.enrolled? %>
+  <%= render "enrol" if manage %>
+<% else %>
+  <div class="columns">
+    <div class="stack">
+      <div class="card kiosk">
+        <%= render "kiosks/preview", kiosk: @kiosk %>
+        <div class="kiosk-body">
+          <p><strong><%= @kiosk.telemetry["title"].presence || opens(@kiosk) %></strong></p>
+          <p class="muted small" style="overflow-wrap: anywhere"><%= @kiosk.telemetry["url"] %></p>
+        </div>
+      </div>
+
+      <% if operate %>
+        <section class="card">
+          <h2>Quick links</h2>
+          <p class="muted">Choose one to make it this kiosk's home page.</p>
+          <%= render "quick_links/chips", links: @links, target: @kiosk, path: assign_link_kiosk_path(@kiosk) %>
+        </section>
+
+        <% if manage || @kiosk.telemetry["staff_key"] %>
+          <section class="card">
+            <h2>Staff menu</h2>
+            <% if @kiosk.online? && (opener = @kiosk.telemetry["staff_key"]) %>
+              <p><strong>On its screen now</strong>, opened by <%= opener %>.</p>
+              <div class="actions wide-actions"><%= button_to "Close staff menu", command_kiosk_path(@kiosk), params: { kind: "close_menu" }, class: "button" %></div>
+            <% else %>
+              <p class="muted">Shows Wi-Fi, diagnostics and hardware tests on the kiosk. Whoever is there can use it, even if the kiosk is shut down. It closes after 5 minutes without use.</p>
+              <div class="actions wide-actions"><%= button_to "Open staff menu", command_kiosk_path(@kiosk), params: { kind: "open_menu" }, class: "button primary", disabled: !@kiosk.online? %></div>
+            <% end %>
+          </section>
+        <% end %>
+
+        <section class="card">
+          <h2>Actions</h2>
+          <div class="actions wide-actions">
+            <% { "reload" => nil, "clear_data" => "Everyone will be signed out of the sites on this kiosk.", "restart_browser" => nil,
+                 "reboot" => "Restart this device?", "poweroff" => "Power off this device? Someone will have to press its power button to turn it back on." }.each do |kind, confirm| %>
+              <%= button_to Command::KINDS.dig(kind, :label), command_kiosk_path(@kiosk), params: { kind: }, class: [ "button", ("danger" if kind == "poweroff") ],
+                    disabled: !@kiosk.online?, form: { data: { turbo_confirm: confirm }.compact } %>
+            <% end %>
+          </div>
+          <% if @commands.any? %>
+            <ul class="list">
+              <% @commands.each do |command| %>
+                <li>
+                  <span>
+                    <%= command.label %>: <strong class="<%= "low" if command.status == "failed" %>"><%= command.status_label %></strong>
+                    <% if command.output.present? %><details><summary>Details</summary><pre><%= command.output %></pre></details><% end %>
+                  </span>
+                  <%= ago(command.created_at) %>
+                </li>
+              <% end %>
+            </ul>
+          <% end %>
+        </section>
+      <% end %>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <h2>Device</h2>
+        <% t, hw = @kiosk.telemetry, @kiosk.hardware %>
+        <dl class="pairs">
+          <dt>Last seen</dt><dd><%= @kiosk.online? ? "Connected now" : ago(@kiosk.last_seen_at) %></dd>
+          <% { "Model" => hw["model"], "Processor" => hw["cpu"], "System" => hw["os"], "Kernel" => hw["kernel"],
+               "Browser" => t["browser"], "Address" => t["ip"],
+               "Wi-Fi" => t["wifi_ssid"] && "#{t['wifi_ssid']} (#{t['wifi_signal']}%)",
+               "Battery" => t["battery"] && "#{t['battery']}%#{', charging' if t['charging']}",
+               "Temperature" => t["temperature"] && "#{t['temperature']} °C",
+               "Memory used" => t["memory_used"] && "#{t['memory_used']}%", "Disk used" => t["disk_used"] && "#{t['disk_used']}%",
+               "Running for" => t["uptime"] && distance_of_time_in_words(t["uptime"]) }.each do |label, value| %>
+            <% if value.present? %><dt><%= label %></dt><dd><%= value %></dd><% end %>
+          <% end %>
+        </dl>
+      </section>
+
+      <section class="card">
+        <h2>Hardware and drivers</h2>
+        <% inputs = Array(hw["inputs"]).group_by { |input| input["kind"] } %>
+        <dl class="pairs">
+          <% { "touch" => "Touchscreen", "keyboard" => "Keyboard", "pointer" => "Trackpad" }.each do |kind, label| %>
+            <dt><%= label %></dt><dd><%= inputs[kind] ? "Found" : tag.span("Not found", class: "low") %></dd>
+          <% end %>
+          <dt>Camera</dt><dd><%= Array(hw["cameras"]).any? ? "Found" : tag.span("Not found", class: "low") %></dd>
+          <% if (blocked = Array(hw["blocked_usb"])).any? %>
+            <dt>Blocked USB</dt><dd><%= tag.span(blocked.to_sentence, class: "low") %></dd>
+          <% end %>
+        </dl>
+        <% Array(hw.dig("drivers", "notes")).each do |note| %><p class="small"><%= note %></p><% end %>
+        <% if manage %>
+          <div class="actions">
+            <%= button_to "Detect and install drivers", command_kiosk_path(@kiosk), params: { kind: "install_drivers" }, class: "button", disabled: !@kiosk.online? %>
+            <% if t["agent_version"].present? && t["agent_version"] != DeviceBundle.version %>
+              <%= button_to "Update kiosk software", command_kiosk_path(@kiosk), params: { kind: "update_agent" }, class: "button primary", disabled: !@kiosk.online? %>
+            <% end %>
+          </div>
+        <% end %>
+      </section>
+
+      <section class="card">
+        <h2>Recent activity</h2>
+        <%= render "activity/list", events: @events %>
+      </section>
+    </div>
+  </div>
+<% end %>

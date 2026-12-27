@@ -1,0 +1,13 @@
+<%# One form for all three levels. `target` is the global defaults, a group or a kiosk. %>
+<%= form_with url:, method: :patch, class: "stack" do %>
+  <% if target.setting_errors.any? %><p class="flash alert" role="alert"><%= target.setting_errors.to_sentence %></p><% end %>
+  <% SettingDefinition::SECTIONS.each do |section, title| %>
+    <section class="card" style="gap: 4px">
+      <h2><%= title %></h2>
+      <% SettingDefinition.in_section(section).each do |definition| %>
+        <%= render "settings/setting", target:, definition: %>
+      <% end %>
+    </section>
+  <% end %>
+  <div class="save-bar"><button class="button primary">Save settings</button></div>
+<% end %>

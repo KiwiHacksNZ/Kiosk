@@ -1,0 +1,21 @@
+<% content_for :title, "Groups" %>
+<h1>Groups</h1>
+<% if @groups.any? %>
+  <div class="card flush table-scroll"><table class="stacks">
+    <thead><tr><th>Group</th><th>Kiosks</th><th>Opens</th></tr></thead>
+    <tbody>
+      <% @groups.each do |group| %>
+        <tr><td><%= link_to group.name, group %></td><td data-label="Kiosks"><%= group.kiosks.size %></td><td data-label="Opens"><%= opens(group) %></td></tr>
+      <% end %>
+    </tbody>
+  </table></div>
+<% else %>
+  <p class="card">Groups let several kiosks share settings, and let you act on them together.</p>
+<% end %>
+<% if current_user.admin? %>
+  <%= form_with model: @group, class: "card" do |form| %>
+    <h2>Add a group</h2>
+    <%= render "layouts/errors", record: @group %>
+    <div class="inline"><div class="field"><%= form.label :name %><%= form.text_field :name, required: true, maxlength: 80 %></div><%= form.submit "Add group", class: "button primary" %></div>
+  <% end %>
+<% end %>

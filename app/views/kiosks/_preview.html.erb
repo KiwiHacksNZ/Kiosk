@@ -1,0 +1,10 @@
+<% captured_at = kiosk.captures.where(quality: "preview").maximum(:created_at) %>
+<% if kiosk.online? && kiosk.mode == "panic" && kiosk.applied_mode == "panic" %>
+  <div class="preview closed">Shut down</div>
+<% elsif captured_at %>
+  <div class="preview <%= "stale" unless kiosk.online? %>">
+    <%= image_tag capture_kiosk_path(kiosk, quality: "preview", at: captured_at.to_i), alt: "Screen of #{kiosk.name}, #{time_ago_in_words(captured_at)} ago", loading: "lazy" %>
+  </div>
+<% else %>
+  <div class="preview"><%= kiosk.enrolled? ? "No picture yet" : "Waiting for a device" %></div>
+<% end %>

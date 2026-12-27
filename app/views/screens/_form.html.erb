@@ -1,0 +1,13 @@
+<%= form_with model: @screen, class: "card" do |form| %>
+  <%= render "layouts/errors", record: @screen %>
+  <div class="field"><%= form.label :name %><%= form.text_field :name, required: true, maxlength: 80 %></div>
+  <div class="field"><%= form.label :kind, "Shows" %><%= form.select :kind, [ [ "A message (works offline)", "message" ], [ "A web page", "page" ] ] %></div>
+  <div class="field"><%= form.label :title, "Heading" %><%= form.text_field :title, maxlength: 120 %></div>
+  <div class="field"><%= form.label :body, "Message" %><%= form.text_area :body, maxlength: 600 %></div>
+  <div class="inline">
+    <div class="field"><%= form.label :background %><%= form.color_field :background %></div>
+    <div class="field"><%= form.label :foreground, "Text" %><%= form.color_field :foreground %></div>
+  </div>
+  <div class="field"><%= form.label :url, "Web page address" %><%= form.url_field :url, placeholder: "https://example.com/closed" %><p class="hint">Only for a web page. If it can't be reached, the kiosk shows the heading and message instead.</p></div>
+  <div class="actions"><%= form.submit "Save screen", class: "button primary" %><%= link_to "Cancel", screens_path, class: "button quiet" %></div>
+<% end %>

@@ -1,0 +1,24 @@
+<% content_for :title, @kiosk.name %>
+<%= turbo_stream_from "kiosks" %>
+<div class="page-header">
+  <div>
+    <h1><%= @kiosk.name %></h1>
+    <p><%= status_badge(@kiosk) %> <%= @kiosk.group&.name || "No group" %></p>
+  </div>
+  <% if @kiosk.enrolled? && current_user.can?(:operator, @kiosk.group) %>
+    <div class="actions wide-actions"><%= render "kiosks/mode_buttons", kiosk: @kiosk %></div>
+  <% end %>
+</div>
+<nav class="tabs" aria-label="<%= @kiosk.name %>">
+  <%= link_to "Overview", @kiosk, "aria-current": ("page" if action_name == "show") %>
+  <% if current_user.can?(:operator, @kiosk.group) %>
+    <%= link_to "Screen", live_kiosk_path(@kiosk), "aria-current": ("page" if action_name == "live") %>
+    <% if @kiosk.effective(:remote_camera) %>
+      <%= link_to "Camera", camera_kiosk_path(@kiosk), "aria-current": ("page" if action_name == "camera"), data: { turbo_prefetch: false } %>
+    <% end %>
+  <% end %>
+  <% if current_user.can?(:manager, @kiosk.group) %>
+    <%= link_to "Settings", settings_kiosk_path(@kiosk), "aria-current": ("page" if action_name.end_with?("settings")) %>
+    <%= link_to "Name and group", edit_kiosk_path(@kiosk), "aria-current": ("page" if action_name.in?(%w[edit update])) %>
+  <% end %>
+</nav>

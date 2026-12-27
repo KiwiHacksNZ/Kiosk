@@ -1,0 +1,3 @@
+<% content_for :title, "Global defaults" %>
+<div><h1>Global defaults</h1><p class="muted">Every kiosk uses these unless its group or the kiosk itself says otherwise.</p></div>
+<%= render "settings/form", target: @defaults, url: defaults_path %>

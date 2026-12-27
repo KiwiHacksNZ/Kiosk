@@ -1,0 +1,10 @@
+<% if kiosk.mode == "active" %>
+  <%= button_to "Pause", mode_kiosk_path(kiosk), method: :patch, params: { mode: "paused" }, class: "button" %>
+  <%= button_to "Lock", mode_kiosk_path(kiosk), method: :patch, params: { mode: "locked" }, class: "button" %>
+  <%= button_to "Panic", mode_kiosk_path(kiosk), method: :patch, params: { mode: "panic" }, class: "button danger" %>
+<% else %>
+  <%= button_to "Reopen", mode_kiosk_path(kiosk), method: :patch, params: { mode: "active" }, class: "button primary" %>
+  <% unless kiosk.mode == "panic" %>
+    <%= button_to "Panic", mode_kiosk_path(kiosk), method: :patch, params: { mode: "panic" }, class: "button danger" %>
+  <% end %>
+<% end %>

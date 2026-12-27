@@ -1,0 +1,4 @@
+<ul class="list">
+  <% events.each do |event| %><li><span><%= describe_activity(event) %></span><%= ago(event.created_at) %></li><% end %>
+  <% if events.empty? %><li class="muted">Nothing yet.</li><% end %>
+</ul>

@@ -1,0 +1,12 @@
+<%= render "header" %>
+<%= render "form" %>
+<section class="card">
+  <h2>Disconnect or remove</h2>
+  <p>Disconnecting asks the device for a new code. Its name and settings stay here.</p>
+  <div class="actions">
+    <% if @kiosk.enrolled? %>
+      <%= button_to "Disconnect device", enrolment_kiosk_path(@kiosk), method: :delete, class: "button", form: { data: { turbo_confirm: "Disconnect this device? It will need a new code." } } %>
+    <% end %>
+    <%= button_to "Remove kiosk", @kiosk, method: :delete, class: "button danger", form: { data: { turbo_confirm: "Remove #{@kiosk.name} and its settings for good?" } } %>
+  </div>
+</section>

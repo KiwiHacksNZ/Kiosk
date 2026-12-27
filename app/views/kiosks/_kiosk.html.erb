@@ -1,0 +1,17 @@
+<article class="card kiosk" id="<%= dom_id(kiosk) %>">
+  <%= render "kiosks/preview", kiosk: kiosk %>
+  <div class="kiosk-body">
+    <div class="kiosk-title"><%= link_to kiosk.name, kiosk %> <%= status_badge(kiosk) %></div>
+    <div class="facts">
+      <span><%= opens(kiosk) %></span>
+      <% if kiosk.enrolled? && !kiosk.online? && kiosk.last_seen_at %><span>Last seen <%= ago(kiosk.last_seen_at) %></span><% end %>
+      <%= battery(kiosk.telemetry) if kiosk.online? %>
+    </div>
+    <% if (warning = unreached_mode(kiosk)) %><p class="low small"><%= warning %></p><% end %>
+    <% if current_user.can?(:operator, kiosk.group) && kiosk.enrolled? %>
+      <div class="actions wide-actions"><%= render "kiosks/mode_buttons", kiosk: kiosk %></div>
+    <% elsif !kiosk.enrolled? %>
+      <%= link_to "Finish setup", kiosk, class: "button primary" %>
+    <% end %>
+  </div>
+</article>

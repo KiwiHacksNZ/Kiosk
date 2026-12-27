@@ -1,0 +1,18 @@
+<% content_for :title, "Quick links" %>
+<div class="page-header">
+  <div><h1>Quick links</h1><p>Sites you can put on a kiosk with one click, or offer together in a launcher.</p></div>
+  <%= link_to "Add a link", new_quick_link_path, class: "button primary" if current_user.admin? %>
+</div>
+<div class="card flush table-scroll"><table class="stacks">
+  <thead><tr><th>Name</th><th>Address</th><th>Also allowed</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+    <% @links.each do |link| %>
+      <tr>
+        <td><span class="actions"><span class="dot" style="background: <%= link.color %>"></span><strong><%= link.name %></strong></span></td>
+        <td data-label="Address"><%= link.url %></td><td data-label="Also allowed"><%= link.allowed_urls.to_sentence.presence || "Only its own domain" %></td>
+        <td><% if current_user.admin? %><div class="actions"><%= link_to "Edit", edit_quick_link_path(link), class: "button" %><%= button_to "Remove", quick_link_path(link), method: :delete, class: "button danger", form: { data: { turbo_confirm: "Remove #{link.name}?" } } %></div><% end %></td>
+      </tr>
+    <% end %>
+    <% if @links.none? %><tr><td colspan="4">No quick links yet.</td></tr><% end %>
+  </tbody>
+</table></div>

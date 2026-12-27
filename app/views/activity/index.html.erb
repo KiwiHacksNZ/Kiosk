@@ -1,0 +1,3 @@
+<% content_for :title, "Activity" %>
+<div><h1>Activity</h1><p class="muted">The last 200 things people did.</p></div>
+<section class="card"><%= render "list", events: @events %></section>

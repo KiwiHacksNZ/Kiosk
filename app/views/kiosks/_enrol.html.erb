@@ -1,0 +1,21 @@
+<section class="card">
+  <h2>Set up the device</h2>
+  <% if @kiosk.code_valid? %>
+    <ol class="steps">
+      <li>
+        <p>On a machine running Debian 13, log in as root and run:</p>
+        <%= render "installer/command" %>
+        <p class="hint">Starting from nothing? <%= link_to "Use the installer USB instead", installer_path %>.</p>
+      </li>
+      <li>
+        <p>Enter this code when it asks:</p>
+        <p class="code"><%= @kiosk.display_code %></p>
+        <p class="hint">Works once, for the next <%= distance_of_time_in_words(Time.current, @kiosk.pairing_code_expires_at) %>.</p>
+      </li>
+      <li><p>It installs everything, restarts, and appears here.</p></li>
+    </ol>
+  <% else %>
+    <p>The setup code has been used or has expired.</p>
+  <% end %>
+  <div class="actions"><%= button_to "Make a new code", code_kiosk_path(@kiosk), class: "button" %></div>
+</section>

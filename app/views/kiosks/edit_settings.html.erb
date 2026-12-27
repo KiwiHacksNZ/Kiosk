@@ -1,0 +1,8 @@
+<%= render "header" %>
+<div class="page-header">
+  <p>Anything not set here follows <%= @kiosk.group ? "the group, then the global defaults" : "the global defaults" %>.</p>
+  <% if @kiosk.settings.any? %>
+    <%= button_to "Reset to #{@kiosk.group ? 'group' : 'global'} settings", overrides_kiosk_path(@kiosk), method: :delete, class: "button", form: { data: { turbo_confirm: "Clear every setting made on this kiosk?" } } %>
+  <% end %>
+</div>
+<%= render "settings/form", target: @kiosk, url: settings_kiosk_path(@kiosk) %>

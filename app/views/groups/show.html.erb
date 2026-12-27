@@ -1,0 +1,50 @@
+<% content_for :title, @group.name %>
+<%= turbo_stream_from "kiosks" %>
+<% operate = current_user.can?(:operator, @group) %>
+<% manage = current_user.can?(:manager, @group) %>
+<div class="page-header">
+  <div><h1><%= @group.name %></h1><p><%= pluralize(@kiosks.size, "kiosk") %></p></div>
+  <% if operate %>
+    <div class="actions wide-actions">
+      <%= button_to "Pause", fleet_mode_path, method: :patch, params: { mode: "paused", group_id: @group.id }, class: "button" %>
+      <%= button_to "Lock", fleet_mode_path, method: :patch, params: { mode: "locked", group_id: @group.id }, class: "button" %>
+      <%= button_to "Reopen", fleet_mode_path, method: :patch, params: { mode: "active", group_id: @group.id }, class: "button" %>
+      <%= button_to "Panic", fleet_mode_path, method: :patch, params: { mode: "panic", group_id: @group.id }, class: "button danger" %>
+    </div>
+  <% end %>
+</div>
+<div class="kiosks"><%= render partial: "kiosks/kiosk", collection: @kiosks %></div>
+
+<% if operate %>
+  <section class="card">
+    <h2>Refresh and reset</h2>
+    <div class="actions">
+      <%= button_to "Reload all", fleet_command_path, params: { kind: "reload", group_id: @group.id }, class: "button" %>
+      <%= button_to "Clear cookies and reload all", fleet_command_path, params: { kind: "clear_data", group_id: @group.id }, class: "button", form: { data: { turbo_confirm: "Sign everyone out of every site on these kiosks?" } } %>
+      <%= button_to "Restart all devices", fleet_command_path, params: { kind: "reboot", group_id: @group.id }, class: "button", form: { data: { turbo_confirm: "Restart every device in this group?" } } %>
+      <% if manage %>
+        <%= button_to "Update all software", fleet_command_path, params: { kind: "update_agent", group_id: @group.id }, class: "button" %>
+        <%= button_to "Reset every kiosk to group settings", overrides_group_path(@group), method: :delete, class: "button danger", form: { data: { turbo_confirm: "Clear the settings made on each kiosk in this group, so they all follow the group again?" } } %>
+      <% end %>
+    </div>
+  </section>
+<% end %>
+
+<% if manage %>
+  <section class="card">
+    <h2>Quick links</h2>
+    <p class="muted">Choose one to make it the home page for this group. Kiosks with their own home page keep it.</p>
+    <%= render "quick_links/chips", links: @links, target: @group, path: assign_link_group_path(@group) %>
+  </section>
+  <h2>Group settings</h2>
+  <%= render "settings/form", target: @group, url: settings_group_path(@group) %>
+  <section class="card">
+    <h2>Name</h2>
+    <%= form_with model: @group, class: "inline" do |form| %>
+      <%= form.text_field :name, required: true, maxlength: 80, "aria-label": "Group name" %><%= form.submit "Rename", class: "button" %>
+    <% end %>
+    <% if current_user.admin? %>
+      <div><%= button_to "Remove group", @group, method: :delete, class: "button danger", form: { data: { turbo_confirm: "Remove this group? Its kiosks stay, and use the global defaults." } } %></div>
+    <% end %>
+  </section>
+<% end %>
