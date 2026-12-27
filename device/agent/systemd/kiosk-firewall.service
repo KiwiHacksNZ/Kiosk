@@ -1,0 +1,14 @@
+[Unit]
+Description=Kiosk firewall
+Before=network-pre.target
+Wants=network-pre.target
+DefaultDependencies=no
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/kiosk/firewall.nft
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,7 @@
+<% screen = kiosk.screen -%>
+<body style="cursor: none; background: <%= h screen["background"] || "#132f1e" %>; color: <%= h screen["foreground"] || "#ffffff" %>">
+<main class="message">
+  <h1><%= h(screen["title"].to_s.empty? ? "This kiosk is closed" : screen["title"]) %></h1>
+  <p><%= h screen["body"] %></p>
+</main>
+</body>

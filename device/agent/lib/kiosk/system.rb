@@ -1,0 +1,155 @@
+# frozen_string_literal: true
+
+require "etc"
+require "json"
+require "open3"
+require "socket"
+require "kiosk/log"
+
+module Kiosk
+  # The machine itself: display, sound, power, network and what it is made of.
+  module System
+    module_function
+
+    # --- display -----------------------------------------------------------
+
+    def brightness=(percent)
+      backlights.each do |path|
+        maximum = read_number("#{path}/max_brightness") or next
+        write("#{path}/brightness", [ (maximum * percent / 100.0).round, 1 ].max)
+      end
+    end
+
+    # Turns the panel's light off rather than blanking the picture, because the
+    # light is what uses the power.
+    def display_on=(on)
+      backlights.each { |path| write("#{path}/bl_power", on ? 0 : 4) }
+    end
+
+    def backlights = Dir["/sys/class/backlight/*"]
+
+    # --- sound -------------------------------------------------------------
+
+    def set_sound(speakers:, microphone:, volume:)
+      ok = audio("set-volume", "@DEFAULT_AUDIO_SINK@", "#{volume}%")
+      audio("set-mute", "@DEFAULT_AUDIO_SINK@", speakers ? "0" : "1")
+      audio("set-mute", "@DEFAULT_AUDIO_SOURCE@", microphone ? "0" : "1")
+      ok
+    end
+
+    def audio(*arguments)
+      uid = Process::UID.from_name("kiosk")
+      system("runuser", "-u", "kiosk", "--", "env", "XDG_RUNTIME_DIR=/run/user/#{uid}", "wpctl", *arguments,
+        out: File::NULL, err: File::NULL)
+    end
+
+    # --- power -------------------------------------------------------------
+
+    def low_power=(enabled)
+      profile = enabled ? "power" : "balance_performance"
+      Dir["/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference"].each { |path| write(path, profile) }
+      governors = read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors").to_s.split
+      # "powersave" on older drivers means the lowest clock at all times, which
+      # is slow and, because work takes longer, no saving. schedutil idles as well.
+      governor = ([ "schedutil", "powersave" ] & governors).first
+      Dir["/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"].each { |path| write(path, governor) } if governor
+      write("/sys/module/pcie_aspm/parameters/policy", enabled ? "powersupersave" : "default")
+      write("/sys/module/snd_hda_intel/parameters/power_save", enabled ? 1 : 0)
+      wireless_interfaces.each { |name| system("iw", "dev", name, "set", "power_save", enabled ? "on" : "off", out: File::NULL, err: File::NULL) }
+    end
+
+    def reboot = system("systemctl", "reboot")
+
+    def poweroff = system("systemctl", "poweroff")
+
+    # --- network -----------------------------------------------------------
+
+    def wireless_interfaces = Dir["/sys/class/net/*/wireless"].map { |path| path.split("/")[-2] }
+
+    def wifi_networks
+      output, status = Open3.capture2e("nmcli", "--terse", "--escape", "no", "--fields", "IN-USE,SIGNAL,SECURITY,SSID",
+        "device", "wifi", "list", "--rescan", "yes")
+      return [] unless status.success?
+
+      output.lines(chomp: true).filter_map do |line|
+        in_use, signal, security, ssid = line.split(":", 4)
+        { ssid:, signal: signal.to_i, secured: !security.to_s.empty?, connected: in_use == "*" } unless ssid.to_s.empty?
+      end.sort_by { |network| -network[:signal] }.uniq { |network| network[:ssid] }
+    end
+
+    def join_wifi(ssid, password)
+      arguments = [ "nmcli", "--wait", "30", "device", "wifi", "connect", ssid ]
+      arguments.push("password", password) unless password.empty?
+      output, status = Open3.capture2e(*arguments)
+      status.success? ? nil : (output[/Error: (.+)/, 1] || "Could not connect.")
+    end
+
+    # --- reporting ---------------------------------------------------------
+
+    def telemetry
+      battery = Dir["/sys/class/power_supply/*"].find { |path| read("#{path}/type") == "Battery" && read("#{path}/scope") != "Device" }
+      memory = File.read("/proc/meminfo").scan(/^(MemTotal|MemAvailable):\s+(\d+)/).to_h { |key, value| [ key, value.to_f ] }
+      disk = Open3.capture2("df", "--output=pcent", "/").first[/(\d+)%/, 1]&.to_i
+      temperature = Dir["/sys/class/thermal/thermal_zone*/temp"].filter_map { |path| read_number(path) }.max
+      ssid, signal = wifi_status
+      {
+        battery: battery && read_number("#{battery}/capacity"),
+        charging: battery && read("#{battery}/status") != "Discharging",
+        temperature: temperature && (temperature / 1000.0).round,
+        uptime: File.read("/proc/uptime").to_f.round,
+        memory_used: (100 * (1 - memory["MemAvailable"] / memory["MemTotal"])).round,
+        disk_used: disk, wifi_ssid: ssid, wifi_signal: signal, ip: address
+      }
+    end
+
+    def wifi_status
+      name = wireless_interfaces.first or return
+      output, = Open3.capture2e("iw", "dev", name, "link")
+      ssid = output[/^\s*SSID: (.+)$/, 1]
+      level = output[/^\s*signal: (-?\d+)/, 1]&.to_i
+      [ ssid, level && (2 * (level + 100)).clamp(0, 100) ]
+    end
+
+    # The address used to reach the internet. Opening a UDP socket this way
+    # picks a route without sending anything.
+    def address
+      UDPSocket.open { |socket| socket.connect("1.1.1.1", 53) && socket.addr.last }
+    rescue SystemCallError
+      nil
+    end
+
+    def hardware
+      release = File.read("/etc/os-release").scan(/^(\w+)="?([^"\n]*)"?$/).to_h
+      drivers = Kiosk.attempt("Reading the driver report") { JSON.parse(read("/var/lib/kiosk/drivers.json") || "null") }
+      {
+        model: [ dmi("sys_vendor"), dmi("product_version") || dmi("product_name") ].compact.join(" "),
+        product: dmi("product_name"), bios: dmi("bios_version"),
+        cpu: File.read("/proc/cpuinfo")[/^model name\s*:\s*(.+)$/, 1],
+        memory_mb: File.read("/proc/meminfo")[/MemTotal:\s+(\d+)/, 1].to_i / 1024,
+        os: release["PRETTY_NAME"], kernel: Etc.uname[:release],
+        cameras: Dir["/sys/class/video4linux/*/name"].filter_map { |path| read(path) }.uniq,
+        drivers:
+      }
+    end
+
+    def dmi(name)
+      value = read("/sys/class/dmi/id/#{name}")
+      value unless value.nil? || value.empty? || value.match?(/to be filled|default string|not specified/i)
+    end
+
+    def read(path)
+      File.read(path).scrub.strip
+    rescue SystemCallError
+      nil
+    end
+
+    def read_number(path) = read(path)&.then { |value| Integer(value, 10, exception: false) }
+
+    # Hardware differs. A file that is missing or refuses is not an error.
+    def write(path, value)
+      File.write(path, value.to_s)
+    rescue SystemCallError
+      nil
+    end
+  end
+end

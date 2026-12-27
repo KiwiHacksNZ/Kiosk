@@ -1,0 +1,42 @@
+<body>
+<section class="panel" id="menu">
+  <h1><%= h(kiosk.state["name"] || "Kiosk") %></h1>
+  <p>Dashboard: <strong><%= kiosk.connected? ? "connected" : "not connected" %></strong><% if kiosk.staff_name %><br>Opened by <%= h(kiosk.staff_name) %><% end %></p>
+  <div class="choices">
+    <button data-show="wifi">Wi-Fi</button>
+    <button data-show="details">Details</button>
+    <button data-show="tests">Test the hardware</button>
+    <button data-do="restart_browser">Restart browser</button>
+    <button data-do="reboot">Restart device</button>
+    <button data-do="poweroff">Power off</button>
+  </div>
+  <button class="primary" data-home>Done</button>
+</section>
+<section class="panel" id="wifi" hidden>
+  <h1>Wi-Fi</h1>
+  <p class="error" role="alert"></p>
+  <div class="networks" aria-label="Wi-Fi networks"></div>
+  <div class="actions"><button data-show="wifi">Look again</button><button data-show="menu">Back</button></div>
+</section>
+<form class="panel" id="join" hidden>
+  <h1>Join <span></span></h1>
+  <input name="password" type="text" aria-label="Wi-Fi password" placeholder="Password" autocomplete="off" autocapitalize="off">
+  <p class="error" role="alert"></p>
+  <div class="actions"><button class="primary">Join</button><button type="button" data-show="wifi">Back</button></div>
+</form>
+<section class="panel wide" id="details" hidden>
+  <h1>Details</h1>
+  <dl id="status"></dl>
+  <pre id="log" aria-label="Recent messages"></pre>
+  <div class="actions"><button data-show="details">Refresh</button><button data-show="menu">Back</button></div>
+</section>
+<section class="panel wide" id="tests" hidden>
+  <h1>Test the hardware</h1>
+  <p>Draw in the box with a finger or the trackpad.</p>
+  <canvas></canvas>
+  <video autoplay muted playsinline hidden></video>
+  <p id="heard" role="status"></p>
+  <div class="actions"><button data-test="sound">Play a sound</button><button data-test="camera">Show the camera</button><button data-show="menu">Back</button></div>
+</section>
+<script src="/page.js"></script>
+</body>

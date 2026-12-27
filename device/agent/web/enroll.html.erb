@@ -1,0 +1,21 @@
+<body>
+<form class="panel" id="enroll">
+  <h1>Connect this kiosk</h1>
+  <p>Add a kiosk on the dashboard, then enter its code here.</p>
+  <input class="code" name="code" aria-label="Code" autocomplete="off" maxlength="9" placeholder="XXXX-XXXX" autofocus>
+  <div class="keypad letters">
+<% "QWERTYUPADFGHJKLZXCVNM234679".each_char do |key| -%>
+    <button type="button" data-key="<%= key %>"><%= key %></button>
+<% end -%>
+  </div>
+  <p class="error" role="alert"></p>
+  <div class="actions">
+    <button class="primary">Connect</button>
+    <button type="button" data-key="delete">Delete</button>
+<% if kiosk.staff_menu_open_to_all? -%>
+    <button type="button" onclick="location.href = '/staff'">Set up Wi-Fi</button>
+<% end -%>
+  </div>
+</form>
+<script src="/page.js"></script>
+</body>

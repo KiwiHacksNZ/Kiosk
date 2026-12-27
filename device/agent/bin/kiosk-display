@@ -1,0 +1,25 @@
+#!/bin/sh
+# Started by kiosk-browser.service as the kiosk user: a compositor that shows
+# exactly one program, full screen.
+#
+# This has to stay a separate process from cage. Started directly by systemd,
+# cage inherits systemd's helper as a child and, when it fails, waits for that
+# forever instead of exiting.
+browser="$(dirname "$0")/kiosk-browser"
+
+# An invisible pointer until a mouse is used. The browser draws its own after that.
+XCURSOR_PATH="$(dirname "$0")/../cursors"
+export XCURSOR_PATH
+
+started=$(date +%s)
+/usr/bin/cage -- "$browser"
+status=$?
+
+# Failing at once usually means the graphics driver can't do what cage wants.
+# Drawing without it is slower, but beats a black screen.
+if [ "$status" -ne 0 ] && [ $(($(date +%s) - started)) -lt 4 ]; then
+  echo "The display failed to start ($status). Trying again without graphics acceleration."
+  WLR_RENDERER=pixman /usr/bin/cage -- "$browser"
+  status=$?
+fi
+exit "$status"

@@ -1,0 +1,157 @@
+const $ = (selector) => document.querySelector(selector);
+const post = async (path, body = {}) => {
+  const response = await fetch(path, { method: "POST", body: JSON.stringify(body) });
+  return response.json();
+};
+const complain = (form, message) => { form.querySelector(".error").textContent = message || ""; };
+
+// On-screen keys, for devices with no keyboard.
+document.addEventListener("click", (event) => {
+  const key = event.target.closest("[data-key]")?.dataset.key;
+  if (!key) return;
+  const input = event.target.closest("form").querySelector("input");
+  input.value = key === "delete" ? input.value.slice(0, -1) : (input.value + key).slice(0, input.maxLength);
+});
+
+$("#enroll")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  complain(form, "Connecting…");
+  const { error } = await post("/api/enroll", { code: form.code.value });
+  complain(form, error);
+  if (!error) await post("/api/home");
+});
+
+let network;
+const staff = (request, body) => post(`/api/staff/${request}`, body);
+const show = (id) => document.querySelectorAll("section, #join").forEach((panel) => { panel.hidden = panel.id !== id; });
+
+const scan = async () => {
+  complain($("#wifi"), "Looking for networks…");
+  const { networks, error } = await staff("networks");
+  complain($("#wifi"), error || (networks.length ? "" : "No Wi-Fi networks found."));
+  $(".networks").replaceChildren(...(networks || []).map((found) => {
+    const button = document.createElement("button");
+    button.append(found.ssid);
+    const note = document.createElement("span");
+    note.textContent = found.connected ? "Connected" : `${found.signal}%`;
+    button.append(note);
+    button.onclick = () => {
+      network = found;
+      const input = $("#join input");
+      $("#join span").textContent = found.ssid;
+      input.value = "";
+      input.hidden = !found.secured;
+      complain($("#join"));
+      show("join");
+      if (found.secured) input.focus();
+    };
+    return button;
+  }));
+};
+
+const names = (inputs, kind) => inputs.filter((input) => input.kind === kind).map((input) => input.name).join(", ") || "None found";
+const refresh = async () => {
+  const found = await staff("status");
+  if (found.error) return;
+  const minutes = Math.floor(found.uptime / 60);
+  const rows = {
+    Dashboard: found.connected ? "Connected" : "Not connected",
+    Address: found.address || "No network",
+    "Wi-Fi": found.wifi ? `${found.wifi} (${found.signal}%)` : "Not in use",
+    Touchscreen: names(found.inputs, "touch"),
+    Keyboard: names(found.inputs, "keyboard"),
+    Trackpad: names(found.inputs, "pointer"),
+    Camera: found.cameras.join(", ") || "None found",
+    "Blocked USB": found.blocked_usb.join(", ") || "None",
+    Battery: found.battery == null ? "None" : `${found.battery}%`,
+    Temperature: found.temperature == null ? "Unknown" : `${found.temperature} °C`,
+    "Running for": `${Math.floor(minutes / 60)} h ${minutes % 60} min`,
+    Software: found.version,
+    Browser: found.browser,
+  };
+  $("#status").replaceChildren(...Object.entries(rows).flatMap(([label, value]) => {
+    const term = document.createElement("dt"), detail = document.createElement("dd");
+    term.textContent = label;
+    detail.textContent = value;
+    return [term, detail];
+  }));
+  $("#log").textContent = found.log.join("\n") || "Nothing yet.";
+};
+
+const tests = {
+  // Shows what the kiosk received, and from what kind of device.
+  touch() {
+    const canvas = $("canvas"), context = canvas.getContext("2d");
+    canvas.width = canvas.clientWidth;
+    canvas.height = canvas.clientHeight;
+    const colours = { touch: "#76b070", mouse: "#155a72", pen: "#8a241e" };
+    canvas.onpointerdown = canvas.onpointermove = (event) => {
+      event.preventDefault();
+      const pressed = event.type === "pointerdown";
+      context.fillStyle = colours[event.pointerType];
+      context.beginPath();
+      context.arc(event.offsetX, event.offsetY, pressed ? 16 : 5, 0, 7);
+      context.fill();
+      $("#heard").textContent = `${{ touch: "Touch", mouse: "Trackpad or mouse", pen: "Pen" }[event.pointerType]}${pressed ? ", pressed" : ""}`;
+    };
+  },
+  sound() {
+    const audio = new AudioContext(), volume = audio.createGain();
+    volume.gain.value = 0.3;
+    volume.connect(audio.destination);
+    [440, 554, 659].forEach((frequency, index) => {
+      const tone = audio.createOscillator();
+      tone.frequency.value = frequency;
+      tone.connect(volume);
+      tone.start(audio.currentTime + index * 0.25);
+      tone.stop(audio.currentTime + index * 0.25 + 0.22);
+    });
+    setTimeout(() => audio.close(), 1200);
+    $("#heard").textContent = "Playing three notes.";
+  },
+  async camera() {
+    const video = $("video");
+    try {
+      video.srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
+      video.hidden = false;
+      $("#heard").textContent = "This picture stays on the kiosk.";
+    } catch (error) {
+      $("#heard").textContent = error.name === "NotFoundError" ? "No camera found." : "The camera is switched off or in use.";
+    }
+  },
+};
+const stopCamera = () => {
+  const video = $("video");
+  video.srcObject?.getTracks().forEach((track) => track.stop());
+  video.srcObject = null;
+  video.hidden = true;
+};
+
+if ($("#menu")) {
+  const open = { wifi: scan, details: refresh, tests: () => { $("#heard").textContent = ""; tests.touch(); } };
+  document.querySelectorAll("[data-show]").forEach((button) => {
+    button.onclick = () => { stopCamera(); show(button.dataset.show); open[button.dataset.show]?.(); };
+  });
+  document.querySelectorAll("[data-test]").forEach((button) => { button.onclick = tests[button.dataset.test]; });
+  document.querySelectorAll("[data-do]").forEach((button) => {
+    button.onclick = () => {
+      // Pressed twice: these are next to things people press often.
+      if (!button.dataset.sure) {
+        const label = button.textContent;
+        button.dataset.sure = "yes";
+        button.textContent = "Press again to confirm";
+        return setTimeout(() => { button.textContent = label; delete button.dataset.sure; }, 4000);
+      }
+      staff(button.dataset.do);
+    };
+  });
+  document.querySelectorAll("[data-home]").forEach((button) => { button.onclick = () => post("/api/home"); });
+  $("#join").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    complain(event.target, "Joining…");
+    const { error } = await staff("join", { ssid: network.ssid, password: $("#join input").value });
+    complain(event.target, error);
+    if (!error) { show("wifi"); scan(); }
+  });
+}

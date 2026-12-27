@@ -1,0 +1,9 @@
+<body>
+<main class="message">
+  <h1>No connection</h1>
+  <p>This page can't be reached right now. It will come back by itself.</p>
+<% if kiosk.staff_menu_open_to_all? -%>
+  <button onclick="location.href = '/staff'">Set up Wi-Fi</button>
+<% end -%>
+</main>
+</body>

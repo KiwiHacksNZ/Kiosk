@@ -1,0 +1,538 @@
+# frozen_string_literal: true
+
+require "fileutils"
+require "json"
+require "open3"
+require "monitor"
+require "kiosk/log"
+require "kiosk/allowlist"
+require "kiosk/browser"
+require "kiosk/browser_policy"
+require "kiosk/inputs"
+require "kiosk/key_drive"
+require "kiosk/local_server"
+require "kiosk/server_link"
+require "kiosk/staff_log"
+require "kiosk/system"
+
+module Kiosk
+  # Makes the device match what the dashboard asked for, and keeps it that way.
+  #
+  # The dashboard sends a complete description of the wanted state rather than
+  # a series of changes. The last one is saved, so a kiosk that starts up with
+  # no network comes back exactly as it was, including still being shut down.
+  class Controller
+    CONFIG = "/etc/kiosk"
+    DATA = "/var/lib/kiosk"
+    LOCAL = Allowlist::LOCAL
+    RETRY_EVERY = 5
+    # Long enough for a cold start on a slow machine.
+    STUCK_AFTER = 90
+    # A key forgotten in a kiosk should not leave the menu open for the next person.
+    STAFF_IDLE = 300
+
+    attr_reader :state
+
+    def initialize
+      @lock = Monitor.new
+      @server = File.read("#{CONFIG}/server").strip
+      @state = load_state
+      @version = System.read(File.expand_path("../../VERSION", __dir__)) || "development"
+      @inputs = Inputs.new
+      @browser = Browser.new
+      @staff_log = StaffLog.new("#{DATA}/staff-log.json")
+      @commands = Queue.new
+      @camera_until = @reset_at = @refreshed_at = @previewed_at = @retried_at = 0
+      @display_on = true
+      @inputs.on_change = method(:report_hardware)
+      @browser.on_unreachable = method(:unreachable)
+      @browser.on_restarted = -> { @needs_showing = true }
+    end
+
+    def run
+      apply(@state)
+      background("local pages") { LocalServer.new(self).run }
+      background("input devices") { @inputs.watch }
+      background("input activity") { @inputs.listen }
+      background("commands") { loop { run_command(@commands.pop) } }
+      background("camera") { loop { camera_step } }
+      background("staff keys") { watch_for_keys }
+      background("reports") { loop { sleep(20) && report } }
+      background("dashboard") { stay_linked }
+      loop do
+        Kiosk.attempt("Housekeeping") { tick }
+        sleep 0.5
+      end
+    end
+
+    # --- wanted state ------------------------------------------------------
+
+    def enrolled? = !@token.nil?
+
+    def mode = enrolled? ? @state.fetch("mode", "active") : "active"
+
+    def settings = @state.fetch("settings", {})
+
+    def open? = mode == "active"
+
+    # What fills the screen when nobody has gone anywhere else.
+    def home
+      return "#{LOCAL}/staff" if @staff
+      return "#{LOCAL}/enroll" unless enrolled?
+      return screen["url"] || "#{LOCAL}/screen" unless open?
+      return "#{LOCAL}/launcher" if @state.fetch("launcher", []).any?
+
+      settings["home_url"].to_s.empty? ? "#{LOCAL}/welcome" : settings["home_url"]
+    end
+
+    def screen = @state.dig("screens", mode) || {}
+
+    # --- for the pages the kiosk serves itself -------------------------------
+
+    # A kiosk that has never reached the dashboard has no keys to check against,
+    # and may have been given the wrong Wi-Fi, so it has to be fixable without one.
+    def staff_menu_open_to_all? = !enrolled? || !File.exist?("#{DATA}/has-connected")
+
+    def staff_menu? = !@staff.nil? || staff_menu_open_to_all?
+
+    # Done from the staff menu. Written down before it is done, because some of
+    # these end the connection or the machine.
+    def staff_action(action, detail = nil)
+      return unless @staff # A kiosk that is not set up yet has nobody to name.
+
+      @staff_used_at = now
+      send_staff_event(@staff_log.add(action, key: @staff, detail:))
+    end
+
+    def staff_name = @staff&.fetch("name")
+
+    def leave_staff_menu
+      @lock.synchronize { @staff ? close_staff_menu("done") : go_home }
+    end
+
+    def diagnostics
+      telemetry = System.telemetry
+      { connected: connected?, version: @version, browser: @browser.version, mode:,
+        address: telemetry[:ip], wifi: telemetry[:wifi_ssid], signal: telemetry[:wifi_signal],
+        battery: telemetry[:battery], temperature: telemetry[:temperature], uptime: telemetry[:uptime],
+        inputs: @inputs.summary, blocked_usb: @inputs.blocked_usb, cameras: System.hardware[:cameras], log: RECENT.last(12) }
+    end
+
+    def enroll(code)
+      answer = ServerLink.enroll(@server, code)
+      return answer["error"] || "That didn't work. Try again." unless answer["token"]
+
+      File.write("#{CONFIG}/token", answer["token"], perm: 0o600)
+      @token = answer["token"]
+      @linking&.stop
+      nil
+    end
+
+    def go_home
+      @offline = nil
+      @needs_showing = true
+    end
+
+    def restart_browser = @browser.restart
+
+    def connected? = @link&.connected?
+
+    private
+
+    def background(name)
+      Thread.new do
+        loop do
+          yield
+        rescue StandardError => e
+          Kiosk.log "#{name}: #{e.class}: #{e.message}\n#{e.backtrace.first(3).join("\n")}"
+          sleep 2
+        end
+      end
+    end
+
+    def load_state
+      @token = System.read("#{CONFIG}/token")
+      @token = nil if @token.to_s.empty?
+      JSON.parse(File.read("#{DATA}/state.json"))
+    rescue SystemCallError, JSON::ParserError
+      {}
+    end
+
+    def save_state
+      FileUtils.mkdir_p(DATA)
+      File.write("#{DATA}/state.json.new", JSON.generate(@state), perm: 0o600)
+      File.rename("#{DATA}/state.json.new", "#{DATA}/state.json")
+    end
+
+    # Input goes first. When this is a panic, nothing else matters as much, and
+    # nothing after it can fail in a way that leaves the screen usable.
+    def apply(state)
+      @lock.synchronize do
+        was_showing = home
+        # Being shut down while the menu is open means now, not afterwards.
+        close_staff_menu("the kiosk was #{{ 'panic' => 'panicked' }.fetch(state['mode'], state['mode'])}") if @staff && state.fetch("mode", "active") != mode && state["mode"] != "active"
+        @state = state
+        close_staff_menu("the key was revoked") if @staff && !staff_key_valid?
+        apply_inputs
+        save_state
+
+        apply_allowlist
+        @browser.allow_popups = settings["allow_popups"]
+        @needs_showing = true if @applied.nil? || was_showing != home || @applied["mode"] != mode || @applied["launcher"] != state["launcher"] || @applied["screens"] != state["screens"]
+        settle
+
+        policy_changed = BrowserPolicy.write({ "camera_enabled" => true, "microphone_enabled" => true }.merge(settings), Allowlist.new(state.fetch("allowed", {})))
+        @browser.restart if policy_changed && @browser.ready?
+        Kiosk.attempt("Page tools") { @browser.configure_page({ onScreenKeyboard: settings["on_screen_keyboard"] == true }) }
+        apply_hardware if settings != @applied&.fetch("settings", nil)
+        @applied = state
+      end
+    end
+
+    def apply_inputs
+      @inputs.block_shortcuts(settings.fetch("blocked_shortcuts", KeyFilter::DEFAULT))
+      # A machine with nothing to protect yet may need one to type its code.
+      @inputs.allow_usb(!enrolled? || settings["usb_input_enabled"] == true)
+      return @inputs.enable(touch: true, keyboard: true, pointer: true) if @staff
+      return @inputs.disable_all unless open?
+
+      @inputs.enable(touch: settings.fetch("touch_enabled", true), keyboard: settings.fetch("keyboard_enabled", true),
+        pointer: settings.fetch("trackpad_enabled", true))
+    end
+
+    # With the staff menu open nothing else can be reached, so that a key does
+    # not give anybody the use of a kiosk that is shut down.
+    def apply_allowlist
+      @browser.allowlist = Allowlist.new(@staff ? {} : @state.fetch("allowed", {}))
+    end
+
+    # --- staff keys ------------------------------------------------------------
+
+    def watch_for_keys
+      drive = KeyDrive.new
+      loop do
+        drive.check do |event, id, files|
+          @lock.synchronize { event == :inserted ? key_inserted(id, files) : key_removed(id) }
+        end
+        sleep 0.5
+      end
+    end
+
+    def key_inserted(drive, files)
+      return unless enrolled?
+
+      key = KeyDrive.match(files, @state.fetch("staff_keys", []))
+      return send_staff_event(@staff_log.add("refused", detail: "not a key for this kiosk")) unless key
+      return if @staff
+
+      @staff, @staff_drive, @staff_used_at = key, drive, now
+      send_staff_event(@staff_log.add("opened", key:))
+      staff_menu_changed
+    end
+
+    # Asked for on the dashboard, by somebody it has already checked.
+    def open_staff_menu(name)
+      @lock.synchronize do
+        next if @staff
+
+        @staff, @staff_used_at = { "id" => nil, "name" => name.to_s }, now
+        send_staff_event(@staff_log.add("opened", key: @staff, detail: "from the dashboard"))
+        staff_menu_changed
+      end
+      nil
+    end
+
+    def key_removed(drive)
+      close_staff_menu("key removed") if @staff && drive == @staff_drive
+    end
+
+    # Opening it again takes putting the key in again.
+    def close_staff_menu(reason)
+      send_staff_event(@staff_log.add("closed", key: @staff, detail: reason))
+      @staff = @staff_drive = nil
+      staff_menu_changed
+    end
+
+    def staff_menu_changed
+      apply_inputs
+      apply_allowlist
+      go_home
+      report
+    end
+
+    def staff_key_valid?
+      return true unless @staff_drive
+
+      current = @state.fetch("staff_keys", []).find { |key| key["id"] == @staff["id"] && key["public_key"] == @staff["public_key"] }
+      current && (current["expires_at"].nil? || current["expires_at"] > Time.now.to_i)
+    end
+
+    def manage_staff_menu(idle)
+      if !staff_key_valid? then close_staff_menu("the key expired")
+      elsif idle >= STAFF_IDLE && now - @staff_used_at >= STAFF_IDLE then close_staff_menu("nobody was using it")
+      end
+    end
+
+    def send_staff_event(event) = @link&.perform("staff_event", event)
+
+    def apply_hardware
+      return if settings.empty?
+
+      System.brightness = settings["brightness"]
+      System.low_power = settings["power_saving"]
+      @sound_pending = true
+    end
+
+    # Puts the right thing on screen and, once it is there, says so.
+    def settle
+      return unless @browser.ready? && @needs_showing
+
+      @needs_showing = false
+      @offline = nil
+      @browser.show(home)
+      acknowledge
+    rescue DevTools::Error => e
+      @needs_showing = true
+      Kiosk.log "Will try again to show #{home}: #{e.message}"
+    end
+
+    def acknowledge
+      @lock.synchronize do
+        @link&.perform("applied", { mode:, revision: @state["revision"], number: @acknowledged = @acknowledged.to_i + 1 }) if @state["revision"]
+      end
+    end
+
+    # --- every half second ---------------------------------------------------
+
+    def tick
+      @lock.synchronize do
+        attached = @browser.ensure_attached
+        revive_browser(attached)
+        settle
+        apply_sound if @sound_pending && attached
+        next unless attached
+
+        idle = @inputs.idle_seconds
+        manage_staff_menu(idle) if @staff
+        manage_display(idle)
+        retry_offline if @offline
+        manage_inactivity(idle) if open? && enrolled? && !@offline && !@staff
+      end
+      take_preview
+    end
+
+    # systemd restarts a browser that exits. This is for one that hangs.
+    def revive_browser(attached)
+      @attached_at = now if attached || @attached_at.nil?
+      return if now - @attached_at < STUCK_AFTER
+
+      Kiosk.log "The browser has not answered for #{STUCK_AFTER} seconds. Restarting it."
+      @attached_at = now
+      @browser.restart
+    end
+
+    # Sound comes up with the kiosk user's session, a little after boot.
+    def apply_sound
+      return if now - (@sound_tried_at || 0) < 3
+
+      @sound_tried_at = now
+      @sound_pending = !System.set_sound(speakers: settings["speakers_enabled"], microphone: settings["microphone_enabled"], volume: settings["volume"])
+    end
+
+    def manage_inactivity(idle)
+      used_since_reset = now - idle > @reset_at
+      if settings["idle_reset"] && used_since_reset && idle >= settings["idle_timeout_seconds"]
+        @reset_at = @refreshed_at = now
+        settings["clear_data_on_idle"] ? @browser.clear_data : go_home
+      elsif settings["refresh_minutes"].to_i.positive? && idle >= 30 && now - @refreshed_at >= settings["refresh_minutes"] * 60
+        @refreshed_at = now
+        @browser.reload
+      end
+    end
+
+    # Only when there is something left that could wake it again.
+    def manage_display(idle)
+      minutes = settings["screen_off_minutes"].to_i
+      wakeable = settings.values_at("touch_enabled", "keyboard_enabled", "trackpad_enabled").any?
+      wanted = !(open? && !@staff && wakeable && minutes.positive? && idle >= minutes * 60)
+      return if wanted == @display_on
+
+      System.display_on = @display_on = wanted
+    end
+
+    def take_preview
+      seconds = settings["screenshot_seconds"].to_i
+      return unless seconds.positive? && connected? && @browser.ready? && @display_on && now - @previewed_at >= seconds
+
+      @previewed_at = now
+      @commands << { "kind" => "preview" }
+    end
+
+    # --- when a page can't be reached ----------------------------------------
+
+    def unreachable(address)
+      return if @offline
+
+      @offline = address
+      @retried_at = now
+      # A shut-down screen that is itself a web page still has to say something.
+      @browser.visit(open? ? "#{LOCAL}/offline" : "#{LOCAL}/screen")
+    end
+
+    def retry_offline
+      return if now - @retried_at < RETRY_EVERY || @checking
+
+      @retried_at = now
+      address = URI(@offline)
+      @checking = Thread.new do
+        Socket.tcp(address.host, address.port, connect_timeout: 4).close
+        go_home
+      rescue SystemCallError, SocketError
+        nil
+      ensure
+        @checking = nil
+      end
+    end
+
+    # --- messages --------------------------------------------------------------
+
+    def stay_linked
+      sleep 1 until enrolled?
+      @linking = @link = ServerLink.new(server: @server, token: @token)
+      @link.run { |message| receive(message) }
+      sleep 0.2
+    end
+
+    def receive(message)
+      case message["type"]
+      when "connected"
+        FileUtils.touch("#{DATA}/has-connected")
+        report
+        report_hardware
+        @staff_log.each { |event| send_staff_event(event) }
+        finish_update
+      when "state"
+        apply(message["state"])
+        # Also when nothing changed: the dashboard may have missed the last one.
+        acknowledge unless @needs_showing
+      when "command" then @commands << message
+      when "camera" then @camera_until = now + message["seconds"].to_i.clamp(0, 30)
+      when "recorded" then @staff_log.recorded(message["id"])
+      when "removed" then forget
+      end
+    end
+
+    # Taken off the dashboard. The screen asks for a new code, and nothing from
+    # before is kept.
+    def forget
+      @lock.synchronize do
+        FileUtils.rm_f([ "#{CONFIG}/token", "#{DATA}/state.json" ])
+        @token = @staff = nil
+        @staff_log.clear
+        @link&.stop
+        apply({})
+        @browser.clear_data
+      end
+    end
+
+    def report
+      @link&.perform("heartbeat", { telemetry: System.telemetry.merge(
+        url: @browser.url.to_s[0, 500], title: @browser.title.to_s[0, 200], agent_version: @version,
+        browser: @browser.version, staff_key: staff_name, display_on: @display_on, idle_seconds: @inputs.idle_seconds.round
+      ) })
+    end
+
+    def report_hardware
+      @link&.perform("hardware", { hardware: System.hardware.merge(inputs: @inputs.summary, blocked_usb: @inputs.blocked_usb) })
+    end
+
+    # --- commands ----------------------------------------------------------------
+
+    def run_command(command)
+      return upload("preview") if command["kind"] == "preview"
+
+      id = command["id"]
+      output = case command["kind"]
+      when "reload" then @browser.ready? && @browser.reload && nil
+      when "clear_data" then @browser.clear_data && nil
+      when "restart_browser" then @browser.restart && nil
+      when "screenshot" then upload("full")
+      when "open_menu" then open_staff_menu(command["by"])
+      when "close_menu" then @lock.synchronize { @staff && close_staff_menu("from the dashboard") } && nil
+      when "install_drivers" then return install_drivers(id)
+      when "update_agent" then return update_agent(id)
+      when "reboot", "poweroff"
+        result(id, "done")
+        @link.perform("going_down", { reason: command["kind"] })
+        sleep 0.5 # Let the goodbye out before the network goes.
+        return System.public_send(command["kind"])
+      else raise ArgumentError, "This kiosk does not know how to do that. Update its software."
+      end
+      result(id, "done", output)
+    rescue StandardError => e
+      Kiosk.log "#{command['kind']} failed: #{e.message}"
+      result(id, "failed", e.message) if id
+    end
+
+    def result(id, status, output = nil) = @link.perform("command_result", { id:, status:, output: })
+
+    def upload(quality)
+      response = @link.upload("/device/captures/#{quality}", @browser.screenshot(quality))
+      raise "the dashboard refused the picture (#{response.code})" unless response.is_a?(Net::HTTPSuccess)
+    end
+
+    def install_drivers(id)
+      result(id, "running")
+      # As its own unit: installing packages needs more memory than we allow ourselves.
+      output, status = Open3.capture2e("systemd-run", "--quiet", "--wait", "--pipe", "--collect", "/opt/kiosk/current/bin/kiosk-drivers")
+      @inputs.scan
+      report_hardware
+      result(id, status.success? ? "done" : "failed", output)
+    end
+
+    # The installer replaces this very program, so it runs as its own unit and
+    # we report how it went after coming back.
+    def update_agent(id)
+      result(id, "running")
+      File.write("#{DATA}/update-command", id)
+      FileUtils.rm_f("#{DATA}/update-failed")
+      script = Net::HTTP.get_response(URI("#{@server}/install"))
+      raise "could not download the update (#{script.code})" unless script.is_a?(Net::HTTPSuccess)
+
+      File.write("/run/kiosk-update.sh", script.body, perm: 0o700)
+      system("systemd-run", "--unit=kiosk-update", "--collect", "/bin/bash", "/run/kiosk-update.sh", "--update") or raise "could not start the update"
+    end
+
+    def finish_update
+      id = System.read("#{DATA}/update-command") or return
+      failure = System.read("#{DATA}/update-failed")
+      result(id, failure ? "failed" : "done", failure || "Now running #{@version}")
+      FileUtils.rm_f([ "#{DATA}/update-command", "#{DATA}/update-failed" ])
+    end
+
+    # --- live camera ----------------------------------------------------------------
+
+    def camera_step
+      return sleep(0.3) unless now < @camera_until && camera_allowed? && @browser.ready?
+
+      @browser.open_camera
+      while now < @camera_until && camera_allowed?
+        # Every time round, so it is there whatever page they have moved to.
+        @browser.show_camera_notice(true)
+        frame = @browser.camera_frame
+        @link.upload("/device/camera_frame", frame) if frame
+        sleep 0.7
+      end
+    ensure
+      if @browser.camera_open?
+        Kiosk.attempt("Closing the camera") { @browser.close_camera }
+        Kiosk.attempt("Removing the camera notice") { @browser.show_camera_notice(false) }
+        Kiosk.attempt("Forgetting the last frame") { @link.delete("/device/camera_frame") }
+      end
+    end
+
+    def camera_allowed? = settings["remote_camera"] && settings["camera_enabled"]
+
+    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  end
+end

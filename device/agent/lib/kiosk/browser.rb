@@ -1,0 +1,244 @@
+# frozen_string_literal: true
+
+require "fileutils"
+require "monitor"
+require "kiosk/devtools"
+require "kiosk/allowlist"
+
+module Kiosk
+  # The kiosk's one window. Shows a page, keeps it within bounds, and takes
+  # pictures of it.
+  class Browser
+    SERVICE = "kiosk-browser.service"
+    PROFILE = "/var/lib/kiosk-browser/profile"
+    INJECTED = File.expand_path("../../web/injected.js", __dir__)
+    # Everything the page tools run in is kept apart from the page's own scripts.
+    WORLD = "kiosk"
+
+    attr_accessor :allowlist, :allow_popups, :on_unreachable, :on_restarted
+    attr_reader :url, :title
+
+    def initialize
+      @lock = Monitor.new
+      @allowlist = Allowlist.new({})
+      @page_options = {}
+      @ours = []
+    end
+
+    def ready? = !@session.nil? && @devtools&.alive?
+
+    def version = @devtools&.version
+
+    # Attaches to the browser if it is not attached. Called every second, so it
+    # recovers by itself whenever the browser restarts.
+    def ensure_attached
+      return true if ready?
+
+      @lock.synchronize do
+        @devtools&.close
+        @session = @target = @camera = @script = @tools_context = nil
+        @ours = []
+        @devtools = DevTools.new { |method, params, session| handle(method, params, session) }
+        page = @devtools.call("Target.getTargets")["targetInfos"].find { |target| target["type"] == "page" } or return false
+        attach(page["targetId"])
+        @devtools.call("Target.setDiscoverTargets", { discover: true })
+      end
+      on_restarted&.call
+      true
+    rescue DevTools::Error, WebSocket::Closed, SystemCallError, Timeout::Error, JSON::ParserError, IOError
+      false
+    end
+
+    # Goes to an address and makes it the one to return to.
+    def show(address)
+      @home = address
+      navigate(address)
+    end
+
+    # Goes somewhere for now. Returning home still means the page from `show`.
+    def visit(address) = navigate(address)
+
+    def return_home = @home && navigate(@home)
+
+    def reload = page("Page.reload", { ignoreCache: true })
+
+    # Options for the tools drawn over the page: the on-screen keyboard and so on.
+    def configure_page(options)
+      return if options == @page_options
+
+      @page_options = options
+      install_tools && reload if ready?
+    end
+
+    # Full pictures are for reading; previews are for recognising, and cost
+    # little enough to take every minute on a slow connection. Never pass a clip
+    # or a scale: Chromium resizes the page people are looking at to do it.
+    def screenshot(quality)
+      page("Page.captureScreenshot", { format: "jpeg", quality: quality == "preview" ? 25 : 88 }, timeout: 20)["data"].unpack1("m0")
+    end
+
+    def restart = system("systemctl", "restart", SERVICE)
+
+    # Starting again from an empty profile is the only way to be sure: it takes
+    # cookies, storage, service workers, caches and saved logins together.
+    def clear_data
+      system("systemctl", "stop", SERVICE)
+      FileUtils.rm_rf(PROFILE)
+      system("systemctl", "start", SERVICE)
+    end
+
+    # --- the camera, for a dashboard admin --------------------------------
+
+    # A hidden tab, so the page on screen carries on undisturbed. Chromium lets
+    # both use the camera at once.
+    def open_camera
+      return if @camera
+
+      # The browser announces the new tab before it answers with its id.
+      @opening_camera = true
+      target = @devtools.call("Target.createTarget", { url: "about:blank", background: true })["targetId"]
+      @ours << target
+      @opening_camera = false
+      session = @devtools.call("Target.attachToTarget", { targetId: target, flatten: true })["sessionId"]
+      @camera = { target:, session: }
+      @devtools.call("Page.navigate", { url: "#{Allowlist::LOCAL}/camera" }, session:)
+    end
+
+    def camera_frame
+      result = @devtools.call("Runtime.evaluate",
+        { expression: "window.kioskFrame ? window.kioskFrame() : null", awaitPromise: true, returnByValue: true },
+        session: @camera[:session])
+      result.dig("result", "value")&.unpack1("m0")
+    end
+
+    def camera_open? = !@camera.nil?
+
+    def close_camera
+      return unless @camera
+
+      target = @camera[:target]
+      @camera = nil
+      @devtools.call("Target.closeTarget", { targetId: target })
+    rescue DevTools::Error
+      nil # Already gone, which is what we wanted.
+    end
+
+    # A notice on the kiosk's own screen, for as long as somebody is watching.
+    def show_camera_notice(visible) = tools("kioskTools?.cameraNotice(#{visible})")
+
+    private
+
+    def page(method, params = {}, timeout: 10)
+      raise DevTools::Error, "the browser is not running" unless @session
+
+      @devtools.call(method, params, session: @session, timeout:)
+    end
+
+    def navigate(address)
+      result = page("Page.navigate", { url: address }, timeout: 30)
+      return true if result["errorText"].nil? || result["errorText"] == "net::ERR_ABORTED"
+
+      Kiosk.log "Could not open #{address}: #{result['errorText']}"
+      false
+    end
+
+    def attach(target)
+      @target = target
+      @session = @devtools.call("Target.attachToTarget", { targetId: target, flatten: true })["sessionId"]
+      page("Page.enable")
+      page("Runtime.enable")
+      page("Runtime.addBinding", { name: "kioskSignal", executionContextName: WORLD })
+      install_tools
+    end
+
+    def install_tools
+      page("Page.removeScriptToEvaluateOnNewDocument", { identifier: @script }) if @script
+      source = "globalThis.kioskOptions = #{JSON.generate(@page_options)};\n#{File.read(INJECTED)}"
+      @script = page("Page.addScriptToEvaluateOnNewDocument", { source:, worldName: WORLD })["identifier"]
+    rescue DevTools::Error
+      @script = nil
+      raise
+    end
+
+    def tools(expression)
+      page("Runtime.evaluate", { expression: "globalThis.#{expression}", contextId: @tools_context }) if @tools_context
+    rescue DevTools::Error => e
+      Kiosk.log e.message
+    end
+
+    def handle(method, params, session)
+      case method
+      when "Target.targetCreated", "Target.targetInfoChanged" then consider(params["targetInfo"])
+      when "Target.targetDestroyed" then @ours.delete(params["targetId"])
+      end
+      return unless session == @session
+
+      case method
+      when "Runtime.executionContextCreated"
+        context = params["context"]
+        if context["name"] == WORLD && context.dig("auxData", "frameId") == @target
+          @tools_context = context["id"]
+        end
+      when "Runtime.bindingCalled" then signal(params["payload"])
+      when "Page.frameNavigated"
+        frame = params["frame"]
+        moved_to(frame["url"], frame["unreachableUrl"]) unless frame["parentId"]
+      when "Page.navigatedWithinDocument"
+        moved_to(params["url"], nil) if params["frameId"] == @target
+      when "Page.javascriptDialogOpening"
+        # Alerts would sit there for ever on an unattended screen.
+        page("Page.handleJavaScriptDialog", { accept: params["type"] != "prompt" })
+      end
+    end
+
+    def moved_to(address, unreachable)
+      @url = unreachable || address
+      if !@allowlist.allowed?(@url)
+        Kiosk.log "Blocked #{@url[0, 200]}"
+        return_home
+      elsif unreachable
+        on_unreachable&.call(unreachable)
+      end
+    end
+
+    # A page opened something of its own. Unless pop-ups are allowed, bring the
+    # address into the main window and close the extra one.
+    def consider(target)
+      return @title = target["title"] if target["targetId"] == @target
+      return if target["type"] != "page" || @ours.include?(target["targetId"]) || target["url"].start_with?("#{Allowlist::LOCAL}/camera")
+
+      address = target["url"].to_s
+      return if @opening_camera && address == "about:blank"
+
+      permitted = address.start_with?("http") && @allowlist.allowed?(address)
+      if allow_popups
+        @devtools.call("Target.closeTarget", { targetId: target["targetId"] }) if address.start_with?("http", "chrome") && !permitted
+      elsif !address.empty?
+        @ours << target["targetId"] # Being dealt with; ignore its further events.
+        @devtools.call("Target.closeTarget", { targetId: target["targetId"] })
+        navigate(address) if permitted
+      end
+    end
+
+    def signal(payload)
+      message = JSON.parse(payload)
+      type_key(message["key"]) if message["type"] == "key"
+    end
+
+    # Typed by the browser rather than by script, so sites see real key presses
+    # and it reaches whichever frame has the focus.
+    def type_key(key)
+      case key
+      when "Backspace", "Enter", "Tab"
+        code = { "Backspace" => 8, "Enter" => 13, "Tab" => 9 }.fetch(key)
+        down = { type: "keyDown", key:, code: key, windowsVirtualKeyCode: code }
+        down[:text] = "\r" if key == "Enter"
+        page("Input.dispatchKeyEvent", down)
+        page("Input.dispatchKeyEvent", { type: "keyUp", key:, code: key, windowsVirtualKeyCode: code })
+      when String
+        page("Input.dispatchKeyEvent", { type: "keyDown", key:, text: key }) if key.length == 1
+        page("Input.dispatchKeyEvent", { type: "keyUp", key: }) if key.length == 1
+      end
+    end
+  end
+end

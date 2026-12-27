@@ -1,0 +1,12 @@
+#!/usr/bin/ruby
+# frozen_string_literal: true
+
+# Runs on every kiosk, as root. Holds one outbound connection to the dashboard,
+# drives the browser, and enforces what the dashboard asks for. It uses only
+# Ruby's standard library, so there are no gems to install or keep patched.
+$LOAD_PATH.unshift File.expand_path("../lib", __dir__)
+require "kiosk/controller"
+
+$stdout.sync = true
+Thread.report_on_exception = true
+Kiosk::Controller.new.run

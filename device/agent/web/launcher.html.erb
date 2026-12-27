@@ -1,0 +1,12 @@
+<body>
+<main class="launcher">
+  <h1>What would you like to do?</h1>
+  <div class="tiles">
+<% kiosk.state.fetch("launcher", []).each do |link|
+     red, green, blue = link["color"].delete("#").scan(/../).map(&:hex)
+     ink = (red * 299 + green * 587 + blue * 114) / 1000 > 130 ? "#132f1e" : "#ffffff" -%>
+    <a class="tile" href="<%= h link["url"] %>" style="background: <%= h link["color"] %>; color: <%= ink %>"><%= h link["name"] %></a>
+<% end -%>
+  </div>
+</main>
+</body>

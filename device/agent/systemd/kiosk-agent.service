@@ -1,0 +1,18 @@
+[Unit]
+Description=Kiosk agent
+After=network.target systemd-udevd.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/kiosk/current/bin/kiosk-agent
+Restart=always
+RestartSec=2
+# Needs root for input devices and power. What it does not need is off.
+# (Not ProtectHome, which would also hide /run/user, where the sound is.)
+InaccessiblePaths=-/home -/root
+LockPersonality=yes
+RestrictRealtime=yes
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
