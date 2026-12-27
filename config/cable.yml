@@ -1,0 +1,13 @@
+# Every environment uses Solid Cable so that a console, a job process and the
+# web process can all reach a connected kiosk.
+default: &default
+  adapter: solid_cable
+  polling_interval: 0.1.seconds
+  message_retention: 1.hour
+
+development:
+  <<: *default
+test:
+  adapter: test
+production:
+  <<: *default

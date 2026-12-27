@@ -1,0 +1,18 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  max_connections: <%= ENV.fetch("DB_POOL", 20) %>
+
+development:
+  <<: *default
+  database: kiosk_development
+
+test:
+  <<: *default
+  database: kiosk_test<%= ENV["TEST_ENV_NUMBER"] %>
+
+# One database for everything. Orchard hands an app a single Postgres, so the
+# cache and cable tables live beside the app's own.
+production:
+  <<: *default
+  url: <%= ENV["DATABASE_URL"] %>

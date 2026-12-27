@@ -1,0 +1,14 @@
+/.bundle
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+/storage/*
+/public/assets
+/config/*.key
+/config/credentials.yml.enc
+.env*
+!.env.example
+*.iso
+/iso/work/
+/spec/examples.txt
