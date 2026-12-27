@@ -43,7 +43,7 @@ class DeviceChannel < ApplicationCable::Channel
 
   def command_result(data)
     with_kiosk do |kiosk|
-      kiosk.commands.find_by(id: data["id"])&.report!(status: data["status"], output: data["output"])
+      kiosk.commands.find_by(id: data["id"])&.report!(status: data["status"], output: data["output"], public_key: data["public_key"])
     end
   end
 

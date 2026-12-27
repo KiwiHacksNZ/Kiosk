@@ -18,8 +18,13 @@ It opens in two ways.
 
 1. An admin adds a key under **Staff keys**: a name, one group or every kiosk, and
    when it expires (a day to a year, or never).
-2. **Export** downloads `kiosk.key`. Copy it to the top folder of a USB drive
-   formatted as FAT32 or exFAT. The name can vary, such as `kiosk (1).key`.
+2. Get it onto a USB drive formatted as FAT32 or exFAT, either way:
+   - **From a kiosk:** plug the drive into any kiosk that is online. It appears under
+     **Write one to a USB drive** on the staff keys page. Pick the key and the drive, and
+     press **Write key**. Take the drive out once it says **Done**.
+     The kiosk needs up-to-date software for its drives to be listed.
+   - **From your computer:** **Export** downloads `kiosk.key`. Copy it to the top folder
+     of the drive. The name can vary, such as `kiosk (1).key`.
 3. Put the drive in a kiosk. The menu opens within a second or two, and closes when
    you take it out.
 
@@ -29,8 +34,14 @@ copied.
 
 - **Lost one?** Revoke it. Connected kiosks stop accepting it at once and the rest when
   they reconnect. A menu it has open closes.
-- **Exporting again** makes a new key. Files exported earlier stop working.
+- **Exporting or writing it again** makes a new key. Copies made earlier stop working.
+- **Writing only adds a file.** Nothing on the drive is changed, replaced or deleted. If
+  there is already a `kiosk.key`, the new one is `kiosk-2.key`, and so on up to five.
+- **If writing fails**, the key you had before still works.
 - **It works with no network**, which is when you need it most.
+
+A key written from a kiosk is made by that kiosk, on the drive. Only its public half is
+sent to the dashboard. Use a kiosk you trust, because it sees the key for a moment.
 
 The file holds a private key. The dashboard keeps only the public half, and that is all
 kiosks receive, so nobody can make a working key from a stolen kiosk or a copy of the

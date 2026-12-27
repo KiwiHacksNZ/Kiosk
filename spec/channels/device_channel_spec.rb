@@ -18,6 +18,18 @@ RSpec.describe DeviceChannel, type: :channel do
     expect(transmissions).to include("type" => "software", "version" => DeviceBundle.version)
   end
 
+  it "takes the public half of a staff key only for a command that asked for one" do
+    key = StaffKey.create!(name: "Jo")
+    pem = OpenSSL::PKey.generate_key("ED25519").public_to_pem
+    reload = kiosk.commands.create!(kind: "reload", staff_key: key)
+    write = kiosk.commands.create!(kind: "write_key", staff_key: key, drive: "sda1-12")
+    subscribe
+    perform :command_result, id: reload.id, status: "done", public_key: pem
+    expect(key.reload.public_key).to be_nil
+    perform :command_result, id: write.id, status: "done", public_key: pem
+    expect(key.reload.public_key).to eq pem
+  end
+
   it "corrects a kiosk that missed a change at its next heartbeat" do
     subscribe
     Kiosk.find(kiosk.id).update_columns(mode: "panic")

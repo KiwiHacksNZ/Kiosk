@@ -35,6 +35,7 @@ Rails.application.routes.draw do
   resources :screens, except: :show
   resources :staff_keys, path: "staff-keys", only: %i[index create destroy] do
     post :export, on: :member
+    post :write, on: :collection
   end
   resources :users, only: %i[index update destroy] do
     resources :memberships, only: %i[create destroy]

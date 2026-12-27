@@ -1,4 +1,5 @@
 <% content_for :title, "Staff keys" %>
+<%= turbo_stream_from "kiosks" %>
 <div><h1>Staff keys</h1><p class="muted">USB drives that open the staff menu on a kiosk. Everything done with one is in the activity log.</p></div>
 <% if @keys.any? %>
   <div class="card flush table-scroll"><table class="stacks">
@@ -9,11 +10,11 @@
           <td><strong><%= key.name %></strong></td>
           <td data-label="Opens"><%= key.group&.name || "Every kiosk" %></td>
           <td data-label="Expires"><%= key.expires_at.nil? ? "Never" : key.expired? ? tag.span("Expired", class: "low") : "In #{distance_of_time_in_words(Time.current, key.expires_at)}" %></td>
-          <td data-label="Last used"><%= key.last_used_at ? ago(key.last_used_at) : (key.exported_at ? "Not yet" : "Not exported") %></td>
+          <td data-label="Last used"><%= key.last_used_at ? ago(key.last_used_at) : (key.exported_at ? "Not yet" : "Not made yet") %></td>
           <td><div class="actions">
             <% unless key.expired? %>
               <%# Turbo cannot save a file, so this is an ordinary form. %>
-              <%= button_to key.exported_at ? "Export again" : "Export", export_staff_key_path(key), class: "button #{"primary" unless key.exported_at}",
+              <%= button_to key.exported_at ? "Export again" : "Export", export_staff_key_path(key), class: "button",
                     data: { turbo: false, confirm_message: ("Export #{key.name} again? The drive you made before will stop working." if key.exported_at) }.compact,
                     form: { data: { turbo: false, controller: "confirm", action: "submit->confirm#ask" } } %>
             <% end %>
@@ -24,7 +25,33 @@
     </tbody>
   </table></div>
 <% end %>
-<%= form_with model: @key, class: "card" do |form| %>
+<% if (usable = @keys.reject(&:expired?)).any? %>
+  <section class="card">
+    <h2>Write one to a USB drive</h2>
+    <% if @drives.any? %>
+      <%= form_with url: write_staff_keys_path, id: "write-key", class: "stack", data: { controller: "keep", action: "change->keep#touch turbo:submit-start->keep#release", turbo_confirm: "Write this key? Any copy of it made before will stop working. Files already on the drive are left alone." } do %>
+        <div class="inline">
+          <div class="field"><%= label_tag :staff_key_id, "Key" %><%= select_tag :staff_key_id, options_for_select(usable.map { |key| [ key.name, key.id ] }, usable.max_by(&:created_at).id) %></div>
+          <div class="field"><%= label_tag :drive, "Drive" %><%= select_tag :drive, options_for_select(@drives) %></div>
+        </div>
+        <div class="actions"><%= submit_tag "Write key", class: "button primary" %></div>
+      <% end %>
+    <% else %>
+      <p class="muted">Plug a drive into any kiosk that is online and it appears here. It should be formatted as FAT32 or exFAT, as most are.</p>
+    <% end %>
+    <% if @writes.any? %>
+      <ul class="list">
+        <% @writes.each do |write| %>
+          <li><span>
+            <%= write.staff_key&.name || "Revoked key" %>, in <%= write.kiosk.name %>: <strong class="<%= "low" if write.status == "failed" %>"><%= write.status_label %></strong>, <%= ago(write.created_at) %>
+            <% if write.status == "done" %><br>Take the drive out. It opens the staff menu the next time it goes in.<% elsif write.output.present? %><br><%= write.output %><% end %>
+          </span></li>
+        <% end %>
+      </ul>
+    <% end %>
+  </section>
+<% end %>
+<%= form_with model: @key, id: "add-key", class: "card", data: { controller: "keep", action: "input->keep#touch turbo:submit-start->keep#release" } do |form| %>
   <h2>Add a staff key</h2>
   <%= render "layouts/errors", record: @key %>
   <div class="inline">
@@ -37,7 +64,7 @@
 <section class="card">
   <h2>Using one</h2>
   <ol>
-    <li>Export the key and put <code><%= StaffKey::FILENAME %></code> on a USB drive, not inside a folder. The drive should be formatted as FAT32 or exFAT, as most are.</li>
+    <li>Add a key, then write it to a drive that is in a kiosk. Or export it and put <code><%= StaffKey::FILENAME %></code> on a drive yourself, not inside a folder.</li>
     <li>Plug it into a kiosk. The staff menu opens by itself, even with no network.</li>
     <li>Pull it out to close the menu.</li>
   </ol>

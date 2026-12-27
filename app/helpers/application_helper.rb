@@ -68,7 +68,7 @@ module ApplicationHelper
   end
 
   ACTIVITY = {
-    "staff_key.created" => "added the staff key", "staff_key.exported" => "exported the staff key", "staff_key.revoked" => "revoked the staff key",
+    "staff_key.created" => "added the staff key", "staff_key.exported" => "exported the staff key", "staff_key.written" => "sent the staff key", "staff_key.revoked" => "revoked the staff key",
     "staff_menu.opened" => "opened the staff menu on", "staff_menu.closed" => "closed the staff menu on", "staff_menu.refused" => "was refused by",
     "staff_menu.wifi_joined" => "changed the Wi-Fi of", "staff_menu.browser_restarted" => "restarted the browser of",
     "staff_menu.brightness_changed" => "changed the brightness of", "staff_menu.volume_changed" => "changed the volume of",

@@ -47,9 +47,99 @@ RSpec.describe "Staff keys", type: :request do
     post staff_keys_path, params: { staff_key: { name: "Sam", group_id: group.id, lifetime: "7" } }
     expect(StaffKey.last).to have_attributes(name: "Sam", group:, expires_at: be_within(5.seconds).of(7.days.from_now))
     follow_redirect!
-    expect(response.body).to include("Sam", "Hall", "Not exported")
+    expect(response.body).to include("Sam", "Hall", "Not made yet")
     post staff_keys_path, params: { staff_key: { name: "", group_id: "", lifetime: "" } }
     expect(response).to have_http_status(:unprocessable_content)
+  end
+
+  describe "writing one to a drive in a kiosk" do
+    let(:drive) { "sda1-12" }
+    let(:pair) { OpenSSL::PKey.generate_key("ED25519") }
+    let(:write) { Command.find_by!(kind: "write_key") }
+
+    before do
+      inside.update!(device_token_digest: "x", connected_at: Time.current, last_seen_at: Time.current,
+        hardware: { "drives" => [ { "id" => drive, "name" => "SanDisk <b>Ultra</b>, 32 GB" } ] })
+    end
+
+    def ask = post(write_staff_keys_path, params: { staff_key_id: key.id, drive: "#{inside.id}/#{drive}" })
+
+    it "sends the kiosk only which drive, and takes back only the public half" do
+      sign_in_as "admin"
+      key.export!
+      before = key.reload.public_key
+      get staff_keys_path
+      expect(response.body).to include("Inside: SanDisk &lt;b&gt;Ultra&lt;/b&gt;, 32 GB")
+      ask
+      expect(write.payload).to eq(type: "command", id: write.id, kind: "write_key", drive:)
+      expect(AuditEvent.last).to have_attributes(action: "staff_key.written", subject_name: "Jo")
+      expect(key.reload.public_key).to eq before
+
+      write.report!(status: "done", output: "Saved as kiosk.key", public_key: pair.public_to_pem)
+      expect(ids(inside)).to eq [ key.id ]
+      expect(inside.state_payload[:staff_keys].sole[:public_key]).to eq pair.public_to_pem
+      get staff_keys_path
+      expect(response.body).to include("Take the drive out")
+    end
+
+    it "keeps the key as it was when the kiosk could not write it, or its answer is no good" do
+      sign_in_as "admin"
+      key.export!
+      before = key.reload.public_key
+      [ { status: "failed", output: "The drive is locked" }, { status: "done" }, { status: "done", public_key: "rubbish" },
+        { status: "done", public_key: OpenSSL::PKey::RSA.new(2048).public_to_pem } ].each do |answer|
+        ask
+        Command.order(:created_at).last.report!(**answer)
+        expect(Command.order(:created_at).last.status).to eq "failed"
+      end
+      ask
+      late = Command.order(:created_at).last
+      travel_to(6.minutes.from_now) { late.report!(status: "done", public_key: pair.public_to_pem) }
+      expect(late.status).to eq "failed"
+      expect(key.reload.public_key).to eq before
+    end
+
+    it "never stores a private half, even if it is sent one" do
+      sign_in_as "admin"
+      ask
+      write.report!(status: "done", public_key: pair.private_to_pem)
+      expect(key.reload.public_key.to_s).not_to include "PRIVATE"
+      expect(write.reload.attributes.to_s).not_to include "PRIVATE"
+    end
+
+    it "does not bring back a key that was revoked meanwhile" do
+      sign_in_as "admin"
+      ask
+      delete staff_key_path(key)
+      write.report!(status: "done", public_key: pair.public_to_pem)
+      expect(write.status).to eq "failed"
+      expect(StaffKey.count).to eq 0
+      get staff_keys_path
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "needs a drive that is there now, and a key that has not expired" do
+      sign_in_as "admin"
+      post write_staff_keys_path, params: { staff_key_id: key.id, drive: "#{inside.id}/sdb1-13" }
+      post write_staff_keys_path, params: { staff_key_id: key.id, drive: "nonsense" }
+      key.update!(expires_at: 1.minute.ago)
+      ask
+      key.update!(expires_at: nil)
+      inside.update!(connected_at: nil)
+      ask
+      expect(flash[:alert]).to include "no longer there"
+      expect(Command.count).to eq 0
+    end
+
+    it "is for admins only, and not an ordinary command" do
+      sign_in_as group => "manager"
+      ask
+      expect(response).to have_http_status(:forbidden)
+      sign_in_as "admin"
+      post command_kiosk_path(inside), params: { kind: "write_key" }
+      expect(response).to have_http_status(:bad_request)
+      expect(Command.count).to eq 0
+    end
   end
 
   describe "opening the menu from the dashboard" do

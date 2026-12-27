@@ -130,7 +130,7 @@ class KiosksController < ApplicationController
 
   def command
     kind = params[:kind].to_s
-    raise ActionController::BadRequest unless Command::KINDS.key?(kind)
+    raise ActionController::BadRequest unless Command::KINDS.key?(kind) && !kind.in?(Command::ADMIN_KINDS)
 
     authorize! kind.in?(Command::MANAGER_KINDS) ? :manager : :operator, @kiosk.group
     @kiosk.commands.create!(kind:, user: current_user)

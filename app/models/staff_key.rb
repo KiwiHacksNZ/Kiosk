@@ -11,6 +11,7 @@ class StaffKey < ApplicationRecord
     brightness_changed volume_changed].freeze
 
   belongs_to :group, optional: true
+  has_many :commands, dependent: nil
 
   normalizes :name, with: ->(name) { name.squish }
   validates :name, presence: true, length: { maximum: 60 }, uniqueness: { case_sensitive: false }
@@ -26,6 +27,17 @@ class StaffKey < ApplicationRecord
     pair = OpenSSL::PKey.generate_key("ED25519")
     update!(public_key: pair.public_to_pem, exported_at: Time.current)
     pair.private_to_pem
+  end
+
+  # The public half of one that a kiosk made on a drive. As with an export, it
+  # takes the place of any before it.
+  def accept!(pem)
+    key = OpenSSL::PKey.read(pem.to_s, "")
+    return false unless key.oid == "ED25519"
+
+    update!(public_key: key.public_to_pem, exported_at: Time.current)
+  rescue OpenSSL::PKey::PKeyError
+    false
   end
 
   def expired? = expires_at.present? && expires_at.past?

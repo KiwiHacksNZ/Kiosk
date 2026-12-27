@@ -196,6 +196,35 @@ RSpec.describe Kiosk::KeyDrive do
     locked = pair.private_to_pem(OpenSSL::Cipher.new("aes-256-cbc"), "secret")
     expect(described_class.match([ locked ], [ entry(pair) ])).to be_nil
   end
+
+  # The script itself, on a folder in place of a drive.
+  it "adds a key beside what is on a drive, and never replaces anything" do
+    Dir.mktmpdir do |folder|
+      script = described_class::WRITE.gsub("/mnt", folder).gsub(/^\s*u?mount [^|]*/, "true ")
+      add = lambda do |text|
+        name, status = Open3.capture2("sh", "-c", script, "sh", "/dev/null", stdin_data: text, err: File::NULL)
+        [ name.strip, status.exitstatus ]
+      end
+      File.write("#{folder}/kiosk.key", "mine")
+      File.write("#{folder}/photo.jpg", "a photo")
+      expect(add.call("first")).to eq [ "kiosk-2.key", 0 ]
+      expect(add.call("second")).to eq [ "kiosk-3.key", 0 ]
+      2.times { add.call("more") }
+      expect(add.call("too many")).to eq [ "", 4 ]
+      expect(%w[kiosk.key kiosk-2.key kiosk-3.key photo.jpg].map { |name| File.read("#{folder}/#{name}") }).to eq [ "mine", "first", "second", "a photo" ]
+      expect(Dir.children(folder).size).to eq 6
+    end
+  end
+
+  it "says why a key could not be written" do
+    Dir.mktmpdir do |folder|
+      FileUtils.chmod(0o500, folder)
+      script = described_class::WRITE.gsub("/mnt", folder).gsub(/^\s*u?mount [^|]*/, "true ")
+      _, status = Open3.capture2("sh", "-c", script, "sh", "/dev/null", stdin_data: "key", err: File::NULL)
+      expect(status.exitstatus).to eq 5
+    end
+    expect { described_class.new.write("sda1-12") }.to raise_error(/taken out/)
+  end
 end
 
 RSpec.describe Kiosk::StaffLog do

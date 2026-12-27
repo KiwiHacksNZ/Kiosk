@@ -168,6 +168,13 @@ class Kiosk < ApplicationRecord
 
   def cameras = Array(hardware["cameras"]).grep(String)
 
+  # USB drives in it now that a staff key could be written to, by id.
+  def drives
+    return {} unless online?
+
+    Array(hardware["drives"]).grep(Hash).to_h { |drive| [ drive["id"].to_s, drive["name"].to_s.first(80) ] }
+  end
+
   # Live camera frames pass through the cache and are never saved.
   def camera_cache_key = "camera-frame/#{id}"
 

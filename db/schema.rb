@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_000003) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -51,8 +51,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_000003) do
     t.datetime "finished_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "staff_key_id"
+    t.string "drive"
     t.index ["kiosk_id", "created_at"], name: "index_commands_on_kiosk_id_and_created_at"
     t.index ["kiosk_id"], name: "index_commands_on_kiosk_id"
+    t.index ["staff_key_id"], name: "index_commands_on_staff_key_id"
     t.index ["user_id"], name: "index_commands_on_user_id"
   end
 
@@ -179,6 +182,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_000003) do
   add_foreign_key "audit_events", "users", on_delete: :nullify
   add_foreign_key "captures", "kiosks", on_delete: :cascade
   add_foreign_key "commands", "kiosks", on_delete: :cascade
+  add_foreign_key "commands", "staff_keys", on_delete: :nullify
   add_foreign_key "commands", "users", on_delete: :nullify
   add_foreign_key "kiosks", "groups", on_delete: :nullify
   add_foreign_key "memberships", "groups", on_delete: :cascade

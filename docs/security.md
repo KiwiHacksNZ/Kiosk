@@ -8,12 +8,12 @@
 | Close it with Ctrl+W, Alt+F4 and so on | Shortcuts are removed before the browser sees them |
 | Switch to a console, or press Ctrl+Alt+Del | There are no consoles, and those keys do nothing |
 | Plug in a keyboard, mouse or "rubber ducky" | USB devices that type or point are ignored unless allowed |
-| Plug in a USB drive | Only drives with a staff key do anything. They are mounted read-only and out of sight, just long enough to read one small file |
+| Plug in a USB drive | Only drives with a staff key do anything. They are mounted read-only and out of sight, just long enough to read one small file. A drive is written to only when an admin asks for a key on it, and then one file is added |
 | Connect over the network | Nothing listens. The firewall refuses everything except ping, and SSH if you kept it |
 | Edit the boot menu | It is locked with a random password that is not kept |
 | Break out through the browser | Chromium runs as a user with no login and no administrative rights, inside its own sandbox |
 | Copy a stolen kiosk's login | Disconnect it on the dashboard and the login stops working. It could only ever act as that one kiosk |
-| Make a staff key from a kiosk or the database | Both hold public keys only |
+| Make a staff key from a kiosk or the database | Both hold public keys only. A kiosk that writes a key to a drive for an admin does not keep it |
 
 ## Getting into the dashboard
 

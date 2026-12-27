@@ -44,6 +44,7 @@ module Kiosk
       @version = System.read(File.expand_path("../../VERSION", __dir__)) || "development"
       @inputs = Inputs.new
       @browser = Browser.new
+      @key_drive = KeyDrive.new
       @staff_log = StaffLog.new("#{DATA}/staff-log.json")
       @commands = Queue.new
       @camera_until = @reset_at = @refreshed_at = @previewed_at = @retried_at = 0
@@ -200,7 +201,7 @@ module Kiosk
         # Being shut down while the menu is open means now, not afterwards.
         close_staff_menu("the kiosk was #{{ 'panic' => 'panicked' }.fetch(state['mode'], state['mode'])}") if @staff && state.fetch("mode", "active") != mode && state["mode"] != "active"
         @state = state = with_unsent_levels(state)
-        close_staff_menu("the key was revoked") if @staff && !staff_key_valid?
+        close_staff_menu("the key was revoked or replaced") if @staff && !staff_key_valid?
         apply_inputs
         save_state
 
@@ -251,11 +252,12 @@ module Kiosk
     # --- staff keys ------------------------------------------------------------
 
     def watch_for_keys
-      drive = KeyDrive.new
+      drives = []
       loop do
-        drive.check do |event, id, files|
+        @key_drive.check do |event, id, files|
           @lock.synchronize { event == :inserted ? key_inserted(id, files) : key_removed(id) }
         end
+        report_hardware if drives != (drives = @key_drive.list)
         sleep 0.5
       end
     end
@@ -490,7 +492,7 @@ module Kiosk
     end
 
     def report_hardware
-      @link&.perform("hardware", { hardware: System.hardware.merge(inputs: @inputs.summary, blocked_usb: @inputs.blocked_usb) })
+      @link&.perform("hardware", { hardware: System.hardware.merge(inputs: @inputs.summary, blocked_usb: @inputs.blocked_usb, drives: @key_drive.list) })
     end
 
     # --- commands ----------------------------------------------------------------
@@ -506,6 +508,9 @@ module Kiosk
       when "screenshot" then upload("full")
       when "open_menu" then open_staff_menu(command["by"])
       when "close_menu" then @lock.synchronize { @staff && close_staff_menu("from the dashboard") } && nil
+      when "write_key"
+        public_key, name = @key_drive.write(command["drive"])
+        return result(id, "done", "Saved as #{name}", public_key:)
       when "install_drivers" then return install_drivers(id)
       when "update_agent" then return update_agent(id)
       when "reboot", "poweroff"
@@ -521,7 +526,7 @@ module Kiosk
       result(id, "failed", e.message) if id
     end
 
-    def result(id, status, output = nil) = id && @link.perform("command_result", { id:, status:, output: })
+    def result(id, status, output = nil, **more) = id && @link.perform("command_result", { id:, status:, output:, **more })
 
     def upload(quality)
       response = @link.upload("/device/captures/#{quality}", @browser.screenshot(quality))
