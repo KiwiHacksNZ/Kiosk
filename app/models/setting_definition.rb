@@ -1,0 +1,109 @@
+# Every setting a kiosk understands, with its type and built-in default.
+#
+# A setting can be given a value globally, on a group, or on a kiosk, and the
+# most specific one wins. Forms, validation and the payload sent to devices are
+# all generated from this list, so adding a setting here adds it everywhere on
+# the dashboard; the device agent then has to act on it.
+class SettingDefinition
+  Definition = Struct.new(:key, :type, :default, :section, :label, :help, :range, :unit, keyword_init: true) do
+    # Turns form input into the value to store. Raises ArgumentError with a
+    # message fit to show the person who typed it.
+    def cast(value)
+      case type
+      when :boolean
+        ActiveModel::Type::Boolean.new.cast(value) || false
+      when :integer
+        number = Integer(value.to_s.strip, 10, exception: false)
+        raise ArgumentError, "#{label} must be a whole number" if number.nil?
+        raise ArgumentError, "#{label} must be between #{range.min} and #{range.max}" unless range.cover?(number)
+
+        number
+      when :url
+        url = value.to_s.strip
+        raise ArgumentError, "#{label} must be a full web address, like https://example.com" unless url.empty? || WebAddress.valid?(url)
+
+        url
+      when :url_list
+        patterns = (value.is_a?(Array) ? value : value.to_s.split(/[\s,]+/)).map { |entry| entry.to_s.strip }.reject(&:empty?).uniq
+        bad = patterns.reject { |pattern| WebAddress.valid_pattern?(pattern) }
+        raise ArgumentError, "#{label}: #{bad.first} is not a domain or path" if bad.any?
+
+        patterns
+      when :shortcuts
+        shortcuts = (value.is_a?(Array) ? value : value.to_s.split(/[\r\n,]+/)).map { |entry| entry.to_s.strip }.reject(&:empty?)
+        shortcuts.map { |entry| Shortcut.normalize(entry) or raise ArgumentError, "#{label}: #{entry} is not a shortcut, like Ctrl+W" }.uniq
+      when :links
+        QuickLink.where(id: Array(value).reject(&:blank?)).order(:position, :name).ids
+      when :screen
+        value.present? && Screen.exists?(id: value) ? value : nil
+      end
+    end
+  end
+
+  def self.define(key, type, default, section, label, help = nil, range: nil, unit: nil)
+    ALL[key.to_s] = Definition.new(key: key.to_s, type:, default:, section:, label:, help:, range:, unit:)
+  end
+
+  ALL = {}
+  SECTIONS = {
+    "browsing" => "Browsing",
+    "inactivity" => "Inactivity",
+    "input" => "Input",
+    "devices" => "Camera, sound and display",
+    "screens" => "Screens",
+    "monitoring" => "Monitoring"
+  }.freeze
+
+  define :home_url, :url, "", "browsing", "Home page", "Where the kiosk starts, and where it returns after inactivity."
+  define :allowed_urls, :url_list, [], "browsing", "Allowed sites",
+    "One per line. A domain such as example.com includes its subdomains; example.com/check-in allows only that path. Leave empty to lock to the home page's domain. Anything embedded from another site, such as a map or video, needs listing too."
+  define :launcher_link_ids, :links, [], "browsing", "Launcher",
+    "Choose quick links to show a launcher as the home screen. With none chosen, the kiosk opens its home page."
+  define :allow_popups, :boolean, false, "browsing", "Allow pop-up windows",
+    "Some sign-in pages need one. When off, pop-ups open in the main window instead."
+
+  define :idle_reset, :boolean, true, "inactivity", "Return home when nobody is using it"
+  define :idle_timeout_seconds, :integer, 120, "inactivity", "After", nil, range: 10..86_400, unit: "seconds"
+  define :clear_data_on_idle, :boolean, false, "inactivity", "Clear cookies and logins too",
+    "Signs people out of every site when the kiosk returns home."
+  define :refresh_minutes, :integer, 0, "inactivity", "Reload while idle every",
+    "Keeps an unattended display fresh. 0 turns it off.", range: 0..1440, unit: "minutes"
+  define :screen_off_minutes, :integer, 0, "inactivity", "Turn the display off after",
+    "Any touch or key wakes it. 0 keeps it on.", range: 0..1440, unit: "minutes"
+
+  define :touch_enabled, :boolean, true, "input", "Touchscreen"
+  define :keyboard_enabled, :boolean, true, "input", "Keyboard"
+  define :trackpad_enabled, :boolean, true, "input", "Trackpad and mouse"
+  define :usb_input_enabled, :boolean, false, "input", "USB keyboards and mice",
+    "When off, anything plugged in that types or points is ignored, including devices that only pretend to be keyboards. Built-in ones keep working."
+  define :blocked_shortcuts, :shortcuts, Shortcut::DEFAULTS, "input", "Blocked shortcuts",
+    "One per line, such as Ctrl+W. These never reach the browser."
+  define :on_screen_keyboard, :boolean, false, "input", "On-screen keyboard", "Appears when a text field is tapped."
+
+  define :camera_enabled, :boolean, true, "devices", "Camera"
+  define :microphone_enabled, :boolean, true, "devices", "Microphone"
+  define :speakers_enabled, :boolean, true, "devices", "Speakers"
+  define :auto_grant_permissions, :boolean, true, "devices", "Grant site permissions automatically",
+    "Allowed sites can use the camera, microphone, location and notifications without asking."
+  define :volume, :integer, 70, "devices", "Volume", nil, range: 0..100, unit: "%"
+  define :brightness, :integer, 80, "devices", "Brightness", nil, range: 5..100, unit: "%"
+  define :power_saving, :boolean, true, "devices", "Low power mode"
+
+  define :pause_screen_id, :screen, nil, "screens", "When paused"
+  define :lock_screen_id, :screen, nil, "screens", "When locked"
+  define :panic_screen_id, :screen, nil, "screens", "On panic"
+
+  define :screenshot_seconds, :integer, 60, "monitoring", "Take a preview every",
+    "A small, low-quality picture for the dashboard. 0 turns it off.", range: 0..3600, unit: "seconds"
+  define :remote_camera, :boolean, true, "monitoring", "Allow live camera viewing",
+    "The kiosk shows a notice on its own screen while someone is watching."
+
+  ALL.freeze
+
+  class << self
+    def fetch(key) = ALL.fetch(key.to_s)
+    def keys = ALL.keys
+    def defaults = ALL.transform_values(&:default)
+    def in_section(section) = ALL.values.select { |definition| definition.section == section }
+  end
+end
