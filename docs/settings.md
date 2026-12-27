@@ -54,12 +54,28 @@ wake it.
 | Setting | Default | |
 |---|---|---|
 | Camera | On | |
+| Which camera | the first one found | For kiosks with more than one. See [Choosing a camera](#choosing-a-camera) |
 | Microphone | On | |
 | Speakers | On | |
 | Grant site permissions automatically | On | Allowed sites can use the camera, microphone, location and notifications without asking |
 | Volume | 70% | |
 | Brightness | 80% | 5 to 100% |
 | Low power mode | On | |
+
+### Choosing a camera
+
+Pick from the cameras your kiosks have reported. The numbers after a name, such as
+`(04f2:b6d9)`, tell apart two cameras with the same name. To see which is which, pick
+one, save, then open the kiosk's **Camera** page. If that page was already open, close
+it for ten seconds first.
+
+- It applies to websites, live viewing and the camera test in the staff menu. Saving a
+  different one reloads the page on the kiosk.
+- Set it on a group when its kiosks are the same model. A kiosk without that camera
+  uses its first one.
+- A website with its own camera switcher can still change to another camera.
+- A page from another site embedded inside a website still gets the first camera.
+- Two identical cameras, with the same name and numbers, cannot be told apart.
 
 ## Screens
 

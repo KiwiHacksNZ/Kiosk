@@ -6,6 +6,7 @@ require "kiosk/inputs"
 require "kiosk/web_socket"
 require "kiosk/key_drive"
 require "kiosk/staff_log"
+require "kiosk/system"
 require "tmpdir"
 
 RSpec.describe Kiosk::Allowlist do
@@ -203,6 +204,24 @@ RSpec.describe Kiosk::StaffLog do
       expect(described_class.new("#{folder}/log").each.map { |saved| saved["id"] }).to eq [ event[:id] ]
       described_class.new("#{folder}/log").recorded(event[:id])
       expect(described_class.new("#{folder}/log").each.to_a).to be_empty
+    end
+  end
+end
+
+RSpec.describe Kiosk::System do
+  it "names cameras as the browser does, once each" do
+    Dir.mktmpdir do |root|
+      { "video0" => "b6d9", "video1" => "b6d9", "video2" => "b6da" }.each do |node, product|
+        usb = "#{root}/usb/#{product}"
+        FileUtils.mkdir_p([ "#{usb}/interface", "#{root}/v4l/#{node}" ])
+        File.write("#{usb}/idVendor", "04f2\n")
+        File.write("#{usb}/idProduct", "#{product}\n")
+        File.write("#{root}/v4l/#{node}/name", "Integrated Camera\n")
+        File.symlink("#{usb}/interface", "#{root}/v4l/#{node}/device")
+      end
+      FileUtils.mkdir_p("#{root}/v4l/video3")
+      File.write("#{root}/v4l/video3/name", "Built in\n")
+      expect(described_class.cameras("#{root}/v4l")).to eq [ "Integrated Camera (04f2:b6d9)", "Integrated Camera (04f2:b6da)", "Built in" ]
     end
   end
 end

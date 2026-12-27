@@ -12,6 +12,7 @@ module Kiosk
     SERVICE = "kiosk-browser.service"
     PROFILE = "/var/lib/kiosk-browser/profile"
     INJECTED = File.expand_path("../../web/injected.js", __dir__)
+    CHOOSE_CAMERA = File.expand_path("../../web/choose_camera.js", __dir__)
     # Everything the page tools run in is kept apart from the page's own scripts.
     WORLD = "kiosk"
 
@@ -22,6 +23,7 @@ module Kiosk
       @lock = Monitor.new
       @allowlist = Allowlist.new({})
       @page_options = {}
+      @scripts = []
       @ours = []
     end
 
@@ -36,8 +38,9 @@ module Kiosk
 
       @lock.synchronize do
         @devtools&.close
-        @session = @target = @camera = @script = @tools_context = nil
+        @session = @target = @camera = @tools_context = nil
         @ours = []
+        @scripts = []
         @devtools = DevTools.new { |method, params, session| handle(method, params, session) }
         page = @devtools.call("Target.getTargets")["targetInfos"].find { |target| target["type"] == "page" } or return false
         attach(page["targetId"])
@@ -62,11 +65,13 @@ module Kiosk
 
     def reload = page("Page.reload", { ignoreCache: true })
 
-    # Options for the tools drawn over the page: the on-screen keyboard and so on.
-    def configure_page(options)
-      return if options == @page_options
+    # Options for the tools drawn over the page, such as the on-screen keyboard,
+    # and the name of the camera that sites should get.
+    def configure_page(options, camera: "")
+      return if options == @page_options && camera == @wanted_camera
 
       @page_options = options
+      @wanted_camera = camera
       install_tools && reload if ready?
     end
 
@@ -101,6 +106,8 @@ module Kiosk
       @opening_camera = false
       session = @devtools.call("Target.attachToTarget", { targetId: target, flatten: true })["sessionId"]
       @camera = { target:, session: }
+      @devtools.call("Page.enable", {}, session:)
+      @devtools.call("Page.addScriptToEvaluateOnNewDocument", { source: choose_camera }, session:) if choose_camera
       @devtools.call("Page.navigate", { url: "#{Allowlist::LOCAL}/camera" }, session:)
     end
 
@@ -152,12 +159,18 @@ module Kiosk
     end
 
     def install_tools
-      page("Page.removeScriptToEvaluateOnNewDocument", { identifier: @script }) if @script
+      page("Page.removeScriptToEvaluateOnNewDocument", { identifier: @scripts.last }) && @scripts.pop while @scripts.any?
       source = "globalThis.kioskOptions = #{JSON.generate(@page_options)};\n#{File.read(INJECTED)}"
-      @script = page("Page.addScriptToEvaluateOnNewDocument", { source:, worldName: WORLD })["identifier"]
+      @scripts << page("Page.addScriptToEvaluateOnNewDocument", { source:, worldName: WORLD })["identifier"]
+      @scripts << page("Page.addScriptToEvaluateOnNewDocument", { source: choose_camera })["identifier"] if choose_camera
     rescue DevTools::Error
-      @script = nil
+      @scripts.clear
       raise
+    end
+
+    # Has to run in the page's own world: that is where sites ask for a camera.
+    def choose_camera
+      "(#{File.read(CHOOSE_CAMERA)})(#{JSON.generate(@wanted_camera)})" unless @wanted_camera.to_s.empty?
     end
 
     def tools(expression)

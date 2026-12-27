@@ -127,9 +127,19 @@ module Kiosk
         cpu: File.read("/proc/cpuinfo")[/^model name\s*:\s*(.+)$/, 1],
         memory_mb: File.read("/proc/meminfo")[/MemTotal:\s+(\d+)/, 1].to_i / 1024,
         os: release["PRETTY_NAME"], kernel: Etc.uname[:release],
-        cameras: Dir["/sys/class/video4linux/*/name"].filter_map { |path| read(path) }.uniq,
+        cameras:,
         drivers:
       }
+    end
+
+    # Named as Chromium names them, with the USB numbers, because two cameras in
+    # one machine are often both called "Integrated Camera".
+    def cameras(root = "/sys/class/video4linux")
+      Dir["#{root}/*/name"].sort.filter_map do |path|
+        name = read(path) or next
+        usb = %w[idVendor idProduct].map { |id| read("#{File.dirname(path)}/device/../#{id}") }
+        usb.all? ? "#{name} (#{usb.join(':')})" : name
+      end.uniq
     end
 
     def dmi(name)

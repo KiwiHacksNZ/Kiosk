@@ -23,6 +23,15 @@ RSpec.describe "Pages", type: :request do
       end
   end
 
+  it "lets a manager pick from the kiosk's cameras" do
+    sign_in_as "admin"
+    online.update!(hardware: { "cameras" => [ "Front (1:2)", "Back (1:3)" ] }, settings: { "camera_name" => "Gone (9:9)" })
+    get settings_kiosk_path(online)
+    options = Nokogiri::HTML(response.body).css("#setting-camera_name option")
+    expect(options.map(&:text)).to eq [ "First one found", "Front (1:2)", "Back (1:3)", "Gone (9:9)" ]
+    expect(options.find { |option| option["selected"] }.text).to eq "Gone (9:9)"
+  end
+
   it "all render for an admin" do
     sign_in_as "admin"
     Command.create!(kiosk: online, kind: "reload", status: "failed", output: "why")

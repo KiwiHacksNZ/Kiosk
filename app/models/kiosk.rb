@@ -154,6 +154,8 @@ class Kiosk < ApplicationRecord
     update!(applied_mode: mode, applied_revision: revision.to_s.first(16))
   end
 
+  def cameras = Array(hardware["cameras"]).grep(String)
+
   # Live camera frames pass through the cache and are never saved.
   def camera_cache_key = "camera-frame/#{id}"
 

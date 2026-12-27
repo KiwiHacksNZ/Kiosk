@@ -32,6 +32,11 @@ class SettingDefinition
       when :shortcuts
         shortcuts = (value.is_a?(Array) ? value : value.to_s.split(/[\r\n,]+/)).map { |entry| entry.to_s.strip }.reject(&:empty?)
         shortcuts.map { |entry| Shortcut.normalize(entry) or raise ArgumentError, "#{label}: #{entry} is not a shortcut, like Ctrl+W" }.uniq
+      when :camera
+        name = value.to_s.squish
+        raise ArgumentError, "#{label} is too long" if name.length > 200
+
+        name
       when :links
         QuickLink.where(id: Array(value).reject(&:blank?)).order(:position, :name).ids
       when :screen
@@ -81,6 +86,8 @@ class SettingDefinition
   define :on_screen_keyboard, :boolean, false, "input", "On-screen keyboard", "Appears when a text field is tapped."
 
   define :camera_enabled, :boolean, true, "devices", "Camera"
+  define :camera_name, :camera, "", "devices", "Which camera",
+    "For kiosks with more than one. Websites, live viewing and the staff menu's test use it. A kiosk without the chosen camera uses its first one."
   define :microphone_enabled, :boolean, true, "devices", "Microphone"
   define :speakers_enabled, :boolean, true, "devices", "Speakers"
   define :auto_grant_permissions, :boolean, true, "devices", "Grant site permissions automatically",

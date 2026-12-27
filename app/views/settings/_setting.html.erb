@@ -28,6 +28,8 @@
         <textarea id="<%= id %>" name="<%= name %>[value]" rows="3" placeholder="example.com&#10;example.com/check-in"><%= value.join("\n") %></textarea>
       <% when :shortcuts %>
         <textarea id="<%= id %>" name="<%= name %>[value]" rows="6" placeholder="Ctrl+W"><%= value.join("\n") %></textarea>
+      <% when :camera %>
+        <select id="<%= id %>" name="<%= name %>[value]"><%= options_for_select([ [ "First one found", "" ] ] + (target.cameras | [ value ].compact_blank), value) %></select>
       <% when :links %>
         <div class="checks" id="<%= id %>">
           <input type="hidden" name="<%= name %>[value][]" value="">

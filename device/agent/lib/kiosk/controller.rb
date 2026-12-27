@@ -183,7 +183,7 @@ module Kiosk
 
         policy_changed = BrowserPolicy.write({ "camera_enabled" => true, "microphone_enabled" => true }.merge(settings), Allowlist.new(state.fetch("allowed", {})))
         @browser.restart if policy_changed && @browser.ready?
-        Kiosk.attempt("Page tools") { @browser.configure_page({ onScreenKeyboard: settings["on_screen_keyboard"] == true }) }
+        Kiosk.attempt("Page tools") { @browser.configure_page({ onScreenKeyboard: settings["on_screen_keyboard"] == true }, camera: settings["camera_name"].to_s) }
         apply_hardware if settings != @applied&.fetch("settings", nil)
         @applied = state
       end
