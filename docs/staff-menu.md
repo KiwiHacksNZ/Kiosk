@@ -12,6 +12,9 @@ A page on the kiosk itself for when something needs fixing in person:
 - Testing the touchscreen, trackpad, speakers and cameras. With more than one camera,
   **Show the camera** gives a button for each. Cameras turned off in the settings are
   not listed
+- **Settings and hardware**: every setting the dashboard has, including switching off the
+  touchscreen, keyboard, trackpad, cameras, microphone and speakers, and turning the
+  picture. See [Changing settings](#changing-settings)
 - Restarting the browser, restarting the device, powering off
 
 There is no PIN and no hidden gesture, so nothing is there for the public to find.
@@ -56,6 +59,19 @@ A manager can press **Open staff menu** on a kiosk's page, for example from a ph
 while standing next to it. It takes a connection. Anyone at the kiosk can then use the
 menu, so press it when somebody is there.
 
+## Changing settings
+
+What you change becomes that kiosk's own setting on the dashboard, as if set there.
+
+- Switches, numbers, cameras and turning the picture work with or without a network. The
+  dashboard hears of them once it can be reached.
+- Addresses, the launcher, blocked shortcuts and screens are checked by the dashboard, so
+  they need a connection.
+- The touchscreen, keyboard and trackpad stay on until the menu closes, so you cannot
+  lock yourself out of it.
+- To follow the group again, untick the setting on the kiosk's settings page on the
+  dashboard.
+
 ## When it closes
 
 - The key is removed, or somebody presses **Done** or **Close staff menu**
@@ -68,8 +84,9 @@ nothing else can be reached from it. Afterwards the kiosk goes back to being shu
 
 ## What is recorded
 
-Opening, closing, refused keys, joining Wi-Fi, brightness, volume, restarts and power-offs, each with the
-name of the key or person. Kiosks keep these while offline and send them later.
+Opening, closing, refused keys, joining Wi-Fi, brightness, volume, other settings,
+restarts and power-offs, each with the name of the key or person. Kiosks keep these while
+offline and send them later.
 
 A kiosk that has never reached the dashboard shows the menu to anybody, because it may
 have been given the wrong Wi-Fi and has no keys to check yet.

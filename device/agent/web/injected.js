@@ -79,7 +79,7 @@
       layer().append(notice);
     }
   };
-  // The kiosk's own pages bring their own keypads, except for a Wi-Fi password.
+  // Of the kiosk's own pages, only the one asking for a code brings its own keypad.
   const local = location.origin === "http://127.0.0.1:7070";
   if (!options.onScreenKeyboard && !local) return;
 
@@ -87,7 +87,7 @@
   const SYMBOLS = ["1234567890", "@#$%&*-+=/", "()[]{}<>|\\", "!?.,:;'\"_~"];
   let keys, shift = false, symbols = false;
 
-  const editable = (element) => element instanceof HTMLElement && (!local || element.name === "password") && !element.readOnly && !element.disabled && (
+  const editable = (element) => element instanceof HTMLElement && (!local || element.name !== "code") && !element.readOnly && !element.disabled && (
     element.isContentEditable || element instanceof HTMLTextAreaElement ||
     (element instanceof HTMLInputElement && !["button", "submit", "reset", "checkbox", "radio", "file", "range", "color", "image", "hidden"].includes(element.type)));
 

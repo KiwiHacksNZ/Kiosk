@@ -10,6 +10,8 @@ Each setting shows where its value comes from. Leave it on "inherit" to follow t
 level above. **Reset** on a kiosk clears its own settings; **reset** on a group clears
 the settings of every kiosk in it, so that they all follow the group again.
 
+All of these can also be changed for one kiosk in its [staff menu](staff-menu.md).
+
 Changes reach connected kiosks at once, and the rest when they reconnect.
 
 ## Browsing

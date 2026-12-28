@@ -107,6 +107,16 @@ class Kiosk < ApplicationRecord
     nil # Not a value we would have accepted from a person either.
   end
 
+  # Any other setting changed in the staff menu. Returns what was wrong with it.
+  def set_there!(key, value)
+    definition = SettingDefinition::ALL[key.to_s] or return "This dashboard does not have that setting."
+
+    with_lock { update!(settings: settings.merge(definition.key => definition.cast(value))) }
+    nil
+  rescue ArgumentError => e
+    e.message
+  end
+
   # --- what the device is told -------------------------------------------
 
   def state_payload
@@ -120,7 +130,8 @@ class Kiosk < ApplicationRecord
       allowed: allowed_patterns(values, links, screens.values),
       launcher: links.map(&:payload),
       staff_keys: StaffKey.opening(self).order(:id).map(&:payload),
-      screens: screens.transform_values(&:payload)
+      screens: screens.transform_values(&:payload),
+      form: settings_form(values)
     }
     state.merge(revision: Digest::SHA256.hexdigest(state.to_json).first(16))
   end
@@ -190,6 +201,25 @@ class Kiosk < ApplicationRecord
     return "active" if mode == "active" && applied_mode.in?([ nil, "active" ])
 
     mode == applied_mode ? mode : "pending_#{mode}"
+  end
+
+  # Every setting as the staff menu shows it, so that it matches the pages here.
+  def settings_form(values)
+    SettingDefinition::ALL.values.map do |definition|
+      value = values[definition.key]
+      value ||= Screen.built_in(definition.key.delete_suffix("_screen_id")).id if definition.type == :screen
+      { key: definition.key, type: definition.type, section: SettingDefinition::SECTIONS[definition.section], label: definition.label,
+        help: definition.help, min: definition.range&.min, max: definition.range&.max, unit: definition.unit,
+        value:, options: form_options(definition) }.compact
+    end
+  end
+
+  def form_options(definition)
+    case definition.type
+    when :choice then definition.choices.to_a
+    when :links then QuickLink.ordered.pluck(:id, :name)
+    when :screen then Screen.order(:name).pluck(:id, :name)
+    end
   end
 
   def screen_for(name, values)

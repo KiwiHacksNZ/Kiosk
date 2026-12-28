@@ -7,6 +7,18 @@ RSpec.describe SettingDefinition do
     expect(missing).to be_empty
   end
 
+  it "describes every setting to the kiosk, for its staff menu" do
+    link = QuickLink.create!(name: "Desk", url: "https://example.com")
+    kiosk = Kiosk.create!(name: "A", settings: { "rotation" => "180", "touch_enabled" => false })
+    form = kiosk.state_payload[:form].index_by { |entry| entry[:key] }
+    expect(form.keys).to eq described_class.keys
+    expect(form["rotation"]).to include(value: "180", options: include([ "180", "Upside down" ]))
+    expect(form["touch_enabled"]).to include(value: false, section: "Input")
+    expect(form["launcher_link_ids"][:options]).to eq [ [ link.id, "Desk" ] ]
+    expect(form["panic_screen_id"][:value]).to eq Screen.built_in("panic").id
+    expect(form["volume"]).to include(min: 0, max: 100, unit: "%")
+  end
+
   it "offers the cameras that kiosks have, and keeps one that has gone" do
     group = Group.create!(name: "Foyer")
     kiosk = Kiosk.create!(name: "A", group:, hardware: { "cameras" => [ "Front (1:2)", "Back (1:3)" ] })

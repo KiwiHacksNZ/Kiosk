@@ -18,7 +18,7 @@ module Kiosk
     ASSETS = { "/mascot.png" => "image/png", "/Figtree.ttf" => "font/ttf", "/ABeeZee.ttf" => "font/ttf",
                "/style.css" => "text/css", "/page.js" => "text/javascript" }.freeze
     PAGES = %w[starting welcome screen launcher offline staff enroll camera].freeze
-    MAX_BODY = 4096
+    MAX_BODY = 65_536 # A long list of allowed sites.
 
     def initialize(controller)
       @kiosk = controller
@@ -113,6 +113,8 @@ module Kiosk
       when "adjust"
         kiosk.adjust(input["name"], input["value"])
         {}
+      when "settings" then { settings: kiosk.settings_form }
+      when "set" then { error: kiosk.change_setting(input["key"], input["value"]) }
       when "networks" then { networks: System.wifi_networks }
       when "join"
         error = System.join_wifi(input["ssid"].to_s, input["password"].to_s)

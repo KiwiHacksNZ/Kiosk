@@ -35,6 +35,10 @@ module Kiosk
     # What the staff menu can change, with the same limits as the dashboard.
     LEVELS = { "brightness" => 5..100, "volume" => 0..100 }.freeze
 
+    # Settings that can be changed here at once. The rest are lists and addresses
+    # that the dashboard checks and works out other things from.
+    CHANGED_HERE = %w[boolean integer choice camera cameras].freeze
+
     attr_reader :state
 
     def initialize
@@ -47,6 +51,7 @@ module Kiosk
       @key_drive = KeyDrive.new
       @staff_log = StaffLog.new("#{DATA}/staff-log.json")
       @commands = Queue.new
+      @answers = {}
       @camera_until = @reset_at = @refreshed_at = @previewed_at = @retried_at = 0
       @display_on = true
       @inputs.on_change = method(:report_hardware)
@@ -105,11 +110,11 @@ module Kiosk
 
     # Done from the staff menu. Written down before it is done, because some of
     # these end the connection or the machine.
-    def staff_action(action, detail = nil)
+    def staff_action(action, detail = nil, **more)
       return unless @staff # A kiosk that is not set up yet has nobody to name.
 
       @staff_used_at = now
-      send_staff_event(@staff_log.add(action, key: @staff, detail:))
+      send_staff_event(@staff_log.add(action, key: @staff, detail:, **more))
     end
 
     def levels
@@ -127,13 +132,39 @@ module Kiosk
       @lock.synchronize do
         next unless @staff
 
-        @state = with_unsent_levels(@state)
+        @state = with_unsent_changes(@state)
         @applied &&= @applied.merge("settings" => settings)
         save_state
       end
       return System.brightness = value if name == "brightness"
 
       System.set_sound(speakers: settings.fetch("speakers_enabled", true), microphone: settings.fetch("microphone_enabled", true), volume: value)
+    end
+
+    # The dashboard's own list, with what is true here now.
+    def settings_form
+      cameras = System.cameras
+      @state.fetch("form", []).map do |entry|
+        value = settings.fetch(entry["key"], entry["value"])
+        options = case entry["type"]
+        when "camera" then [ [ "", "First one found" ], *(cameras | [ value ]).reject(&:empty?).map { |name| [ name, name ] } ]
+        when "cameras" then (cameras | value).map { |name| [ name, name ] }
+        else entry["options"]
+        end
+        entry.merge("value" => value, "options" => options)
+      end
+    end
+
+    # Returns what went wrong, if anything did.
+    def change_setting(key, value)
+      entry = @state.fetch("form", []).find { |item| item["key"] == key }
+      return "This can't be changed here." unless @staff && entry
+      return ask_dashboard(key, value) unless CHANGED_HERE.include?(entry["type"])
+      return "That is not something this can be set to." unless acceptable?(entry, value)
+
+      staff_action("setting_changed", setting: key, value:)
+      @lock.synchronize { apply(@state) }
+      nil
     end
 
     def staff_name = @staff&.fetch("name")
@@ -203,7 +234,7 @@ module Kiosk
         was_showing = home
         # Being shut down while the menu is open means now, not afterwards.
         close_staff_menu("the kiosk was #{{ 'panic' => 'panicked' }.fetch(state['mode'], state['mode'])}") if @staff && state.fetch("mode", "active") != mode && state["mode"] != "active"
-        @state = state = with_unsent_levels(state)
+        @state = state = with_unsent_changes(state)
         close_staff_menu("the key was revoked or replaced") if @staff && !staff_key_valid?
         apply_inputs
         save_state
@@ -226,13 +257,38 @@ module Kiosk
     def block_cameras = System.block_cameras(settings.fetch("blocked_cameras", []))
 
     # What staff set here stands until the dashboard has heard about it.
-    def with_unsent_levels(state)
+    def with_unsent_changes(state)
       changes = {}
+      types = state.fetch("form", []).to_h { |entry| entry.values_at("key", "type") }
       @staff_log.each do |event|
         name = event["action_taken"].delete_suffix("_changed")
         changes[name] = event["detail"].to_i if LEVELS.key?(name)
+        changes[event["setting"]] = event["value"] if CHANGED_HERE.include?(types[event["setting"]])
       end
       changes.empty? || !state["settings"] ? state : state.merge("settings" => state["settings"].merge(changes))
+    end
+
+    def acceptable?(entry, value)
+      case entry["type"]
+      when "boolean" then [ true, false ].include?(value)
+      when "integer" then value.is_a?(Integer) && value.between?(entry["min"], entry["max"])
+      when "choice" then entry["options"].any? { |option, _| option == value }
+      when "camera" then value.is_a?(String) && value.length <= 200
+      when "cameras" then value.is_a?(Array) && value.size <= 50 && value.all? { |name| name.is_a?(String) && name.length <= 200 }
+      end
+    end
+
+    def ask_dashboard(key, value)
+      return "This one is checked by the dashboard, which can't be reached." unless connected?
+
+      @staff_used_at = now
+      event = @staff_log.add("setting_changed", key: @staff, setting: key, value:)
+      answer = @answers[event[:id]] = Queue.new
+      send_staff_event(event)
+      reply = answer.pop(timeout: 8)
+      reply ? reply["problem"] : "The dashboard has not answered yet. It will change once it does."
+    ensure
+      @answers.delete(event[:id]) if event
     end
 
     def apply_inputs
@@ -482,7 +538,9 @@ module Kiosk
       when "software" then update_after_start(message["version"])
       when "command" then @commands << message
       when "camera" then @camera_until = now + message["seconds"].to_i.clamp(0, 30)
-      when "recorded" then @staff_log.recorded(message["id"])
+      when "recorded"
+        @staff_log.recorded(message["id"])
+        @answers[message["id"]]&.push(message)
       when "removed" then forget
       end
     end

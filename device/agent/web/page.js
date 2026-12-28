@@ -62,6 +62,77 @@ const readLevels = async () => {
   });
 };
 
+// --- settings, from the same list as the dashboard's page ---
+
+const make = (tag, properties = {}, ...children) => {
+  const element = Object.assign(document.createElement(tag), properties);
+  element.append(...children);
+  return element;
+};
+// Each gives back the part people use, and a way to read it.
+const controls = {
+  boolean(entry, save) {
+    const button = make("button", { type: "button" });
+    const draw = (on) => { button.textContent = on ? "On" : "Off"; button.setAttribute("aria-pressed", on); };
+    draw(entry.value);
+    button.onclick = async () => {
+      const wanted = button.getAttribute("aria-pressed") !== "true";
+      if (await save(wanted)) draw(wanted);
+    };
+    return [button];
+  },
+  select(entry, save) {
+    const select = make("select", {}, ...entry.options.map(([value, label]) => new Option(label, value, false, value === entry.value)));
+    select.onchange = () => save(select.value);
+    return [select];
+  },
+  checks(entry, save) {
+    if (!entry.options.length) return [make("span", { textContent: "None found" })];
+    const boxes = entry.options.map(([value]) => make("input", { type: "checkbox", value, checked: entry.value.includes(value) }));
+    boxes.forEach((box) => { box.onchange = () => save(boxes.filter((other) => other.checked).map((other) => other.value)); });
+    return boxes.map((box, index) => make("label", { className: "check" }, box, entry.options[index][1]));
+  },
+  typed(entry, save) {
+    const list = Array.isArray(entry.value), number = entry.type === "integer";
+    const input = make(list ? "textarea" : "input", { value: list ? entry.value.join("\n") : entry.value, autocomplete: "off", spellcheck: false });
+    if (number) Object.assign(input, { type: "number", min: entry.min, max: entry.max });
+    const button = make("button", { type: "button", textContent: "Save" });
+    button.onclick = () => save(number ? input.valueAsNumber : input.value);
+    return [input, entry.unit || "", button];
+  },
+};
+const CONTROL = { boolean: "boolean", choice: "select", camera: "select", screen: "select", cameras: "checks", links: "checks" };
+
+const settingRow = (entry) => {
+  const note = make("p", { className: "note" });
+  note.setAttribute("role", "status");
+  const save = async (value) => {
+    note.textContent = "Saving…";
+    const { error } = await staff("set", { key: entry.key, value });
+    note.textContent = error || "Saved.";
+    return !error;
+  };
+  const control = make("div", { className: "control" }, ...controls[CONTROL[entry.type] || "typed"](entry, save));
+  control.setAttribute("role", "group");
+  control.setAttribute("aria-label", entry.label);
+  control.querySelectorAll("button, select, textarea, input:not([type=checkbox])").forEach((part) => {
+    part.setAttribute("aria-label", part.textContent === "Save" ? `Save ${entry.label}` : entry.label);
+  });
+  return make("div", { className: "setting" }, make("strong", { textContent: entry.label }), control, make("p", { textContent: entry.help || "" }), note);
+};
+const readSettings = async () => {
+  complain($("#settings"));
+  const { settings, error } = await staff("settings");
+  if (error || !settings.length) return complain($("#settings"), error || "None yet. They come from the dashboard once it has been reached.");
+  const wasOpen = [...document.querySelectorAll("#sections [open]")].map((section) => section.dataset.name);
+  $("#sections").replaceChildren(...[...new Set(settings.map((entry) => entry.section))].map((name) => {
+    const section = make("details", { open: wasOpen.includes(name) }, make("summary", { textContent: name }),
+      ...settings.filter((entry) => entry.section === name).map(settingRow));
+    section.dataset.name = name;
+    return section;
+  }));
+};
+
 const time = (minutes) => `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 const battery = (found) => {
   if (found.battery == null) return "None";
@@ -170,7 +241,7 @@ const showCamera = async (id) => {
 };
 
 if ($("#menu")) {
-  const open = { wifi: scan, levels: readLevels, details: refresh, tests: () => { $("#heard").textContent = ""; $("#cameras").replaceChildren(); tests.touch(); } };
+  const open = { wifi: scan, levels: readLevels, settings: readSettings, details: refresh, tests: () => { $("#heard").textContent = ""; $("#cameras").replaceChildren(); tests.touch(); } };
   document.querySelectorAll("[data-show]").forEach((button) => {
     button.onclick = () => { stopCamera(); show(button.dataset.show); open[button.dataset.show]?.(); };
   });

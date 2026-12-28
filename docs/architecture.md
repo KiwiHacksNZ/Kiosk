@@ -18,7 +18,7 @@ something their role does not allow.
 ## Desired state
 
 The dashboard never sends "lock yourself". It sends the whole description of how the kiosk
-should be: mode, settings, allowed sites, launcher, screens and staff keys, with a
+should be: mode, settings, allowed sites, launcher, screens, staff keys and the staff menu's settings form, with a
 `revision`, a hash of the contents. The kiosk saves it, makes it so, and answers with the
 mode and revision now on screen.
 
@@ -41,7 +41,7 @@ One-off actions are `commands` rows instead, with an expiry and a result.
 | `software` | The version the dashboard carries, on connecting |
 | `command` | `id`, `kind`, and `by` for the staff menu |
 | `camera` | Keep the camera on for a few more seconds |
-| `recorded` | A staff event is saved and can be forgotten |
+| `recorded` | A staff event is saved and can be forgotten, or `problem`: why its setting was refused |
 | `removed` | Erase the token and saved state, and ask for a code |
 
 | From the kiosk | |

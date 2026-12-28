@@ -5,6 +5,9 @@
   <div class="choices">
     <button data-show="wifi">Wi-Fi</button>
     <button data-show="levels">Brightness and volume</button>
+<% if kiosk.staff_name -%>
+    <button data-show="settings">Settings and hardware</button>
+<% end -%>
     <button data-show="details">Details</button>
     <button data-show="tests">Test the hardware</button>
     <button data-do="restart_browser">Restart browser</button>
@@ -12,6 +15,13 @@
     <button data-do="poweroff">Power off</button>
   </div>
   <button class="primary" data-home>Done</button>
+</section>
+<section class="panel wide" id="settings" hidden>
+  <h1>Settings and hardware</h1>
+  <p>For this kiosk only. What you change becomes its own setting on the dashboard too. The touchscreen, keyboard and trackpad stay on until this menu closes, and some changes restart the browser.</p>
+  <p class="error" role="alert"></p>
+  <div id="sections"></div>
+  <div class="actions"><button data-show="menu">Back</button></div>
 </section>
 <section class="panel" id="wifi" hidden>
   <h1>Wi-Fi</h1>

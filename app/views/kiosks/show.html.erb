@@ -48,7 +48,7 @@
               <p><strong>On its screen now</strong>, opened by <%= opener %>.</p>
               <div class="actions wide-actions"><%= button_to "Close staff menu", command_kiosk_path(@kiosk), params: { kind: "close_menu" }, class: "button" %></div>
             <% else %>
-              <p class="muted">Shows Wi-Fi, diagnostics and hardware tests on the kiosk. Whoever is there can use it, even if the kiosk is shut down. It closes after 5 minutes without use.</p>
+              <p class="muted">Shows Wi-Fi, settings, diagnostics and hardware tests on the kiosk. Whoever is there can use it, even if the kiosk is shut down. It closes after 5 minutes without use.</p>
               <div class="actions wide-actions"><%= button_to "Open staff menu", command_kiosk_path(@kiosk), params: { kind: "open_menu" }, class: "button primary", disabled: !@kiosk.online? %></div>
             <% end %>
           </section>

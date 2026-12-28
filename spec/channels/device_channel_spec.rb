@@ -91,6 +91,22 @@ RSpec.describe DeviceChannel, type: :channel do
       expect(kiosk.reload.settings).to eq("volume" => 60)
     end
 
+    it "makes any other setting changed there the kiosk's own" do
+      change = event.merge(action_taken: "setting_changed", setting: "touch_enabled", value: false, detail: nil)
+      perform :staff_event, **change
+      expect(kiosk.reload.settings).to eq("touch_enabled" => false)
+      expect(AuditEvent.sole).to have_attributes(action: "staff_menu.setting_changed", details: { "settings" => [ "touch_enabled" ] })
+    end
+
+    it "says why a setting was refused, and does not record it as changed" do
+      { "allowed_urls" => "not/a domain!", "volume" => 900, "rotation" => "45", "nonsense" => 1 }.each do |setting, value|
+        perform :staff_event, **event, id: SecureRandom.uuid, action_taken: "setting_changed", setting:, value:, detail: nil
+        expect(transmissions.last["problem"]).to be_present, setting
+      end
+      expect(kiosk.reload.settings).to eq({})
+      expect(AuditEvent.count).to eq 0
+    end
+
     it "cannot be used to write other kinds of entry" do
       perform :staff_event, **event, action_taken: "user.role_changed"
       expect(AuditEvent.count).to eq 0

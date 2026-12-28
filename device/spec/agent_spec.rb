@@ -339,11 +339,63 @@ RSpec.describe Kiosk::Controller do
       log.add("volume_changed", detail: "20%")
       event = log.add("volume_changed", detail: "35%")
       log.add("wifi_joined", detail: "5")
-      expect(controller.send(:with_unsent_levels, state)["settings"]).to eq("volume" => 35, "brightness" => 80)
+      expect(controller.send(:with_unsent_changes, state)["settings"]).to eq("volume" => 35, "brightness" => 80)
       log.each { |sent| log.recorded(sent["id"]) }
-      expect(controller.send(:with_unsent_levels, state)).to eq state
+      expect(controller.send(:with_unsent_changes, state)).to eq state
       expect(event[:detail]).to eq "35%"
     end
+  end
+end
+
+RSpec.describe Kiosk::Controller, "settings changed in the staff menu" do
+  let(:inputs) { instance_double(Kiosk::Inputs, block_shortcuts: nil, allow_usb: nil, enable: nil, disable_all: nil) }
+  let(:form) do
+    [ { "key" => "touch_enabled", "type" => "boolean", "value" => true }, { "key" => "idle_timeout_seconds", "type" => "integer", "min" => 10, "max" => 60, "value" => 20 },
+      { "key" => "rotation", "type" => "choice", "options" => [ [ "0", "Normal" ], [ "180", "Upside down" ] ], "value" => "0" },
+      { "key" => "allowed_urls", "type" => "url_list", "value" => [ "example.com" ] } ]
+  end
+  let(:controller) do
+    described_class.allocate.tap do |controller|
+      { lock: Monitor.new, staff_log: Kiosk::StaffLog.new("#{@folder}/log.json"), answers: {}, inputs:, token: "t",
+        staff: { "id" => "1", "name" => "Jo" }, state: { "settings" => { "touch_enabled" => true, "idle_timeout_seconds" => 20, "rotation" => "0" }, "form" => form } }
+        .each { |name, value| controller.instance_variable_set("@#{name}", value) }
+      allow(controller).to receive(:apply) { |state| controller.instance_variable_set(:@state, controller.send(:with_unsent_changes, state)) }
+      allow(Kiosk::System).to receive(:cameras).and_return([])
+    end
+  end
+
+  around { |example| Dir.mktmpdir { |folder| (@folder = folder) && example.run } }
+
+  def shown(key) = controller.settings_form.find { |entry| entry["key"] == key }["value"]
+
+  it "take effect here at once, and are kept for the dashboard" do
+    expect(controller.change_setting("touch_enabled", false)).to be_nil
+    expect(controller.change_setting("rotation", "180")).to be_nil
+    expect([ shown("touch_enabled"), shown("rotation") ]).to eq [ false, "180" ]
+    expect(controller.instance_variable_get(:@staff_log).each.map { |event| event.values_at("action_taken", "setting", "value") })
+      .to eq [ [ "setting_changed", "touch_enabled", false ], [ "setting_changed", "rotation", "180" ] ]
+  end
+
+  it "are refused when they make no sense" do
+    { "touch_enabled" => "yes", "idle_timeout_seconds" => 5, "rotation" => "45; reboot", "unheard_of" => 1 }.each do |key, value|
+      expect(controller.change_setting(key, value)).to be_a(String), key
+    end
+    expect(controller.instance_variable_get(:@staff_log).each.to_a).to be_empty
+  end
+
+  it "need the dashboard for addresses, and say what it made of them" do
+    expect(controller.change_setting("allowed_urls", "a b")).to include "can't be reached"
+    link = instance_double(Kiosk::ServerLink, connected?: true)
+    allow(link).to receive(:perform) { |_, event| controller.send(:receive, { "type" => "recorded", "id" => event[:id], "problem" => "No good" }) }
+    controller.instance_variable_set(:@link, link)
+    expect(controller.change_setting("allowed_urls", "???")).to eq "No good"
+    expect(shown("allowed_urls")).to eq [ "example.com" ]
+  end
+
+  it "are out of reach when nobody opened the menu" do
+    controller.instance_variable_set(:@staff, nil)
+    expect(controller.change_setting("touch_enabled", false)).to be_a String
+    expect(shown("touch_enabled")).to be true
   end
 end
 

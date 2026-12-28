@@ -19,8 +19,8 @@ module Kiosk
       @events = []
     end
 
-    def add(action, key: nil, detail: nil)
-      event = { id: SecureRandom.uuid, action_taken: action, at: Time.now.to_i, key_id: key&.fetch("id"), key_name: key&.fetch("name"), detail: }
+    def add(action, key: nil, detail: nil, **more)
+      event = { id: SecureRandom.uuid, action_taken: action, at: Time.now.to_i, key_id: key&.fetch("id"), key_name: key&.fetch("name"), detail:, **more }
       change { @events = [ *@events, JSON.parse(JSON.generate(event)) ].last(LIMIT) }
       event
     end
