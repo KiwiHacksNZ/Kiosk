@@ -1,0 +1,5 @@
+#!/bin/sh
+# Adds the boot picture, already decoded, to what the kernel starts with.
+[ "$1" = prereqs ] && exit 0
+mkdir -p "$DESTDIR/kiosk"
+/opt/kiosk/current/bin/kiosk-splash --export "$DESTDIR/kiosk" || true

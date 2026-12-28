@@ -1,0 +1,12 @@
+[Unit]
+Description=Start loading the graphics and Wi-Fi drivers
+DefaultDependencies=no
+ConditionPathExists=/etc/kiosk/early-drivers
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+ExecStart=/opt/kiosk/current/bin/kiosk-early-drivers
+
+[Install]
+WantedBy=sysinit.target

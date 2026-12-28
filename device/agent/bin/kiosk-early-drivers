@@ -1,0 +1,62 @@
+#!/bin/sh
+# Loads the graphics and Wi-Fi drivers as soon as the machine starts. They would be
+# loaded anyway, but later. Run by kiosk-drivers.service.
+#
+# With --prepare it notes which ones this machine uses, and makes copies of the
+# graphics drivers that load sooner (see kiosk-quick-driver), for each kernel there
+# is. A kernel being installed runs it too, with its version as --prepare VERSION.
+list=/etc/kiosk/early-drivers
+copies=/var/lib/kiosk/drivers
+here=$(dirname "$(readlink -f "$0")")
+
+drivers_of() { # drivers_of CLASS
+  for link in /sys/class/"$1"/*/device/driver/module; do
+    [ ! -e "$link" ] || basename "$(readlink -f "$link")"
+  done | sort -u
+}
+
+prepare() {
+  mkdir -p "$copies"
+  { drivers_of drm; drivers_of net; } > "$list"
+  for folder in "$copies"/*; do
+    [ -e "/lib/modules/$(basename "$folder")" ] || rm -rf "$folder"
+  done
+  for version in ${1:-$(ls /lib/modules)}; do
+    mkdir -p "$copies/$version"
+    for name in $(drivers_of drm); do
+      file=$(modinfo -k "$version" -n "$name" 2>/dev/null)
+      case "$file" in
+        *.ko.xz) xz -dc "$file" ;;
+        *.ko) cat "$file" ;;
+        *) exit 1 ;;
+      esac | "$here/kiosk-quick-driver" > "$copies/$version/$name.new" 2>/dev/null &&
+        mv "$copies/$version/$name.new" "$copies/$version/$name.ko"
+      rm -f "$copies/$version/$name.new"
+    done
+  done
+}
+
+load() {
+  copy=$copies/$(uname -r)/$1.ko
+  if [ -e "$copy" ]; then
+    # Lists what the driver needs, then the driver and any options for it.
+    needs=$(modprobe -D "$1" | sed -n 's/^insmod //p')
+    for file in $(echo "$needs" | sed '$d' | cut -d' ' -f1); do
+      name=$(basename "$file")
+      modprobe -q "${name%%.ko*}"
+    done
+    options=$(echo "$needs" | sed -n '$s/^[^ ]* *//p')
+    # Refused where Secure Boot is on, as it is not Debian's copy.
+    # shellcheck disable=SC2086
+    insmod "$copy" $options 2>/dev/null && return
+  fi
+  modprobe -q "$1"
+}
+
+case "$1" in
+  --prepare) prepare "$2" ;;
+  *)
+    while read -r name; do load "$name" & done < "$list"
+    wait
+    ;;
+esac

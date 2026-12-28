@@ -66,6 +66,25 @@ does it again, for instance after changing a part.
 The Lenovo 300e (82GK) has a trackpad Linux cannot see because of a mistake in its
 firmware. A correction is installed for that model. It needs **Secure Boot turned off**.
 
+## Starting up
+
+From a second or two after the maker's logo until the first page is ready, the screen
+says **Kiosk is booting**. Nothing else is shown, whatever is pressed.
+
+- With a home page on the internet, it stays for up to 30 seconds after starting while
+  the network connects, rather than showing "no connection" for a moment.
+- Kiosks with **Secure Boot** on take longer. They only accept Debian's own copy of the
+  graphics driver, not the quicker one made during setup.
+- On a kiosk whose picture is turned, it is sideways until the browser opens.
+- Only the drivers this machine needs are loaded at the very start. After moving a disk
+  to a different machine, that machine may not start; set it up again instead.
+- `journalctl -b -u kiosk-agent` says when "The first page is on the screen".
+- To see what Debian prints while starting, use SSH and `journalctl -b`. For a machine
+  that does not get that far, start it from a Debian USB stick.
+
+Kiosks set up before this was added get it with their next software update, and show it
+from the restart after that.
+
 ## With no network
 
 - The kiosk keeps its last settings and mode, including shut down, through restarts.

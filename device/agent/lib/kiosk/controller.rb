@@ -30,6 +30,9 @@ module Kiosk
     RETRY_EVERY = 5
     # Long enough for a cold start on a slow machine.
     STUCK_AFTER = 90
+    # How long after the machine starts to go on expecting a network. Wi-Fi often
+    # takes longer than the browser does.
+    NETWORK_WITHIN = 30
     # A key forgotten in a kiosk should not leave the menu open for the next person.
     STAFF_IDLE = 300
     # What the staff menu can change, with the same limits as the dashboard.
@@ -59,6 +62,7 @@ module Kiosk
       @browser.on_restarted = lambda do
         @turned = nil
         @needs_showing = true
+        apply_hardware # Some of it may not have been there when we started.
       end
     end
 
@@ -74,7 +78,7 @@ module Kiosk
       background("dashboard") { stay_linked }
       loop do
         Kiosk.attempt("Housekeeping") { tick }
-        sleep 0.5
+        sleep(@browser.ready? ? 0.5 : 0.1) # So the first page is not kept waiting.
       end
     end
 
@@ -428,6 +432,8 @@ module Kiosk
     # Puts the right thing on screen and, once it is there, says so.
     def settle
       return unless @browser.ready? && @needs_showing
+      # Better the boot screen for a moment longer than "no connection".
+      return if !home.start_with?(LOCAL) && network_coming?
 
       @needs_showing = false
       @offline = nil
@@ -436,6 +442,14 @@ module Kiosk
     rescue DevTools::Error => e
       @needs_showing = true
       Kiosk.log "Will try again to show #{home}: #{e.message}"
+    end
+
+    # Names can be looked up a moment after there is an address.
+    def network_coming?
+      return false if now >= NETWORK_WITHIN
+
+      @addressed_at = System.address && (@addressed_at || now)
+      @addressed_at.nil? || now - @addressed_at < 1
     end
 
     def acknowledge
@@ -557,6 +571,7 @@ module Kiosk
 
     def stay_linked
       sleep 1 until enrolled?
+      sleep 0.2 while network_coming? # Failing first would mean waiting longer to try again.
       @linking = @link = ServerLink.new(server: @server, token: @token)
       @link.run { |message| receive(message) }
       sleep 0.2
@@ -566,6 +581,7 @@ module Kiosk
       case message["type"]
       when "connected"
         FileUtils.touch("#{DATA}/has-connected")
+        @lock.synchronize { apply_hardware } # The Wi-Fi is certain to be there now.
         report
         report_hardware
         @staff_log.each { |event| send_staff_event(event) }

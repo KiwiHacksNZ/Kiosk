@@ -65,6 +65,23 @@ serve the software.
 | `kiosk-agent` | root | Everything below |
 | `kiosk-browser` | `kiosk` | `cage`, a Wayland compositor that shows one window, running Chromium |
 | `kiosk-firewall` | root | Loads the nftables rules |
+| `kiosk-preload` | root | Reads Chromium into memory while the rest starts, then ends |
+| `kiosk-drivers` | root | Starts loading the graphics and Wi-Fi drivers, then ends |
+| `kiosk-splash` | root | The boot screen, until the first page is there |
+
+"Kiosk is booting" is one picture, `web/booting.png`, drawn four times in the same place
+so that nothing seems to move:
+
+1. `initramfs/draw`, by the kernel's first program, before the disk is found.
+2. `kiosk-splash --console`, which puts it back whenever Debian clears the screen.
+3. `kiosk-splash` once the display starts. It stays in front of the browser until the
+   agent sees the first page drawn (`Browser#uncover`).
+4. `web/starting.html.erb`, in the browser.
+
+Plymouth is not used. It makes everything wait for the graphics driver, which on one of
+our laptops took five seconds. `kiosk-early-drivers` loads that and the Wi-Fi driver
+beside everything else instead, from a copy that loads sooner (`kiosk-quick-driver`
+explains why). Debian's own copy is used if that one is missing or refused.
 
 The agent, in `device/agent/lib/kiosk`:
 

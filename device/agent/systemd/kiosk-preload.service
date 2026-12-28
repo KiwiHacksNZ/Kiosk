@@ -1,0 +1,16 @@
+[Unit]
+Description=Read the browser into memory
+# While the rest of the machine starts. The browser is large, and reading it only
+# once it is wanted is most of the wait on a slow disk.
+DefaultDependencies=no
+RequiresMountsFor=/usr/lib/chromium
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+ExecStart=/bin/sh -c 'cat /usr/lib/chromium/chromium /usr/lib/chromium/*.pak /usr/lib/chromium/*.bin /usr/lib/chromium/*.dat > /dev/null'
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=sysinit.target

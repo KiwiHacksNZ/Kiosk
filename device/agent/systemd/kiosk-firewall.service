@@ -3,7 +3,7 @@ Description=Kiosk firewall
 Before=network-pre.target
 Wants=network-pre.target
 DefaultDependencies=no
-After=local-fs.target
+RequiresMountsFor=/etc/kiosk
 
 [Service]
 Type=oneshot

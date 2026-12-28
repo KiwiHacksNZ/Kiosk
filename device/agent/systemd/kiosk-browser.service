@@ -1,7 +1,7 @@
 [Unit]
 Description=Kiosk browser
 Wants=kiosk-agent.service dbus.socket systemd-logind.service
-After=kiosk-agent.service systemd-user-sessions.service dbus.socket systemd-logind.service
+After=kiosk-agent.service dbus.socket systemd-logind.service
 Conflicts=getty@tty1.service
 ConditionPathExists=/dev/tty0
 StartLimitIntervalSec=0
@@ -13,16 +13,15 @@ PAMName=kiosk
 UtmpIdentifier=tty1
 UtmpMode=user
 TTYPath=/dev/tty1
-TTYReset=yes
-TTYVHangup=yes
-TTYVTDisallocate=yes
+# Clearing it would blank the boot screen before there is anything to replace it.
+TTYReset=no
 StandardInput=tty-fail
 StandardOutput=journal
 StandardError=journal
 Environment=XDG_SESSION_TYPE=wayland WLR_LIBINPUT_NO_DEVICES=1
 # The agent writes the browser's policy before it starts serving pages, so once
-# it answers it is safe to begin.
-ExecStartPre=/bin/sh -c 'until curl -sfo /dev/null http://127.0.0.1:7070/starting; do sleep 0.2; done'
+# it answers it is safe to begin. (The + saves opening a second session.)
+ExecStartPre=+/bin/sh -c 'until curl -sfo /dev/null http://127.0.0.1:7070/starting; do sleep 0.05; done'
 ExecStart=/opt/kiosk/current/bin/kiosk-display
 Restart=always
 RestartSec=1

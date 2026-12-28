@@ -55,6 +55,7 @@ main() {
   step "Finding drivers for this hardware" install_drivers
   step "Preparing the network" move_wifi
   step "Locking the machine down" lock_down
+  step "Preparing the boot screen" boot_screen
   step "Finishing" finish
 
   if [ -n "$UPDATE" ]; then
@@ -170,7 +171,7 @@ install_packages() {
   apt-get -o DPkg::Lock::Timeout=300 install -qy --no-install-recommends \
     chromium chromium-sandbox cage wlr-randr foot xwayland ruby curl ca-certificates \
     pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth- \
-    network-manager wpasupplicant iw nftables pciutils mokutil cpio initramfs-tools \
+    network-manager wpasupplicant iw nftables pciutils mokutil procps cpio busybox initramfs-tools \
     libpam-systemd dbus-user-session libgl1-mesa-dri unattended-upgrades \
     fonts-noto-core fonts-noto-mono fonts-noto-color-emoji
 }
@@ -216,6 +217,10 @@ install_drivers() {
 # changed from the staff menu. Hand it to NetworkManager, from the next boot.
 move_wifi() {
   local file=/etc/network/interfaces ssid psk made security=()
+  # Looking for networks under a made-up address, then changing to the real one to
+  # join, takes longer. A kiosk stays where it is and has nothing to hide.
+  mkdir -p /etc/NetworkManager/conf.d
+  printf '[device]\nwifi.scan-rand-mac-address=no\n' > /etc/NetworkManager/conf.d/kiosk.conf
   systemctl enable NetworkManager
   [ -e "$file" ] && grep -qP '^\s*iface\s+(?!lo\b)' "$file" || return 0
   if grep -rqsE '^\s*iface\s+\S+\s+inet6?\s+static' "$file" "$file.d"; then
@@ -305,7 +310,9 @@ session  required pam_unix.so
 session  required pam_systemd.so class=user type=wayland
 CONF
 
-  # A blank, quick start with nothing to press.
+  # A quiet, quick start with nothing to press. Every colour the console has is the
+  # background of our screens: it is no black flash between the ones with a picture,
+  # and nothing written on it can be seen.
   if [ -e /etc/default/grub ]; then
     mkdir -p /etc/default/grub.d
     cat > /etc/default/grub.d/kiosk.cfg <<'CONF'
@@ -314,8 +321,17 @@ GRUB_TIMEOUT_STYLE=hidden
 GRUB_RECORDFAIL_TIMEOUT=0
 GRUB_DISABLE_RECOVERY=true
 GRUB_DISABLE_OS_PROBER=true
-GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 systemd.show_status=false vt.global_cursor_default=0"
+paper=
+for colour in red=234 grn=230 blu=226; do
+  paper="$paper vt.default_${colour%=*}=$(yes "${colour#*=}" | head -n 16 | paste -sd ,)"
+done
+# Where the firmware already has a picture on the screen, leave the screen as it is.
+if [ -d /sys/firmware/efi ]; then GRUB_TERMINAL_OUTPUT=console; fi
+GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 systemd.show_status=false vt.global_cursor_default=0$paper"
 CONF
+    # Debian's menu says what it is loading, and cannot be told not to.
+    printf '#!/bin/sh\necho "set color_normal=black/black"\n' > /etc/grub.d/06_kiosk
+    chmod 755 /etc/grub.d/06_kiosk
     # Whoever interrupts the start must not be able to edit it. The password is
     # random and kept nowhere; starting normally never asks for it.
     if [ ! -e /etc/grub.d/01_kiosk ]; then
@@ -337,6 +353,29 @@ CONF
   fi
 }
 
+# What fills the screen until the browser does, and what is loaded first.
+boot_screen() {
+  local source=/opt/kiosk/current/initramfs target=/etc/initramfs-tools
+  /opt/kiosk/current/bin/kiosk-early-drivers --prepare
+  printf '#!/bin/sh\n[ ! -x /opt/kiosk/current/bin/kiosk-early-drivers ] || /opt/kiosk/current/bin/kiosk-early-drivers --prepare "$1" || true\n' > /etc/kernel/postinst.d/kiosk
+  chmod 755 /etc/kernel/postinst.d/kiosk
+
+  # Made again only when something in it has changed, because it takes a while.
+  if cat "$source"/* /opt/kiosk/current/web/booting.png /opt/kiosk/current/bin/kiosk-splash | sha256sum | cmp -s - /var/lib/kiosk/boot-screen; then return; fi
+  install -D "$source/hook" "$target/hooks/kiosk"
+  install -D "$source/draw" "$target/scripts/init-top/kiosk"
+  # Only what this machine needs is loaded before the disk is, so it starts sooner.
+  # Nothing here ever hibernates, so there is nothing to look for to resume from.
+  # (zz, to come after what Debian's installer wrote about that.)
+  printf 'MODULES=dep\nRESUME=none\n' > "$target/conf.d/zz-kiosk"
+  if ! update-initramfs -u; then
+    echo "Could not work out what this machine needs to start. Including everything."
+    echo RESUME=none > "$target/conf.d/zz-kiosk"
+    update-initramfs -u
+  fi
+  cat "$source"/* /opt/kiosk/current/web/booting.png /opt/kiosk/current/bin/kiosk-splash | sha256sum > /var/lib/kiosk/boot-screen
+}
+
 finish() {
   # Security updates arrive by themselves; the browser picks its up when it
   # next restarts.
@@ -350,20 +389,23 @@ CONF
   systemctl disable bluetooth.service 2>/dev/null || true
   systemctl daemon-reload
   systemctl set-default multi-user.target
-  systemctl enable kiosk-agent kiosk-browser kiosk-firewall
+  systemctl enable kiosk-agent kiosk-browser kiosk-firewall kiosk-preload kiosk-splash kiosk-drivers
   [ -z "$UPDATE" ] || systemctl restart kiosk-firewall
 }
 
 uninstall() {
   [ "$(id -u)" -eq 0 ] || die "Run this as root."
-  systemctl disable --now kiosk-browser kiosk-agent kiosk-firewall 2>/dev/null || true
+  systemctl disable --now kiosk-browser kiosk-agent kiosk-firewall kiosk-preload kiosk-splash kiosk-drivers 2>/dev/null || true
   nft delete table inet kiosk 2>/dev/null || true
   systemctl unmask getty@tty1.service autovt@.service getty.target serial-getty@.service console-getty.service ctrl-alt-del.target \
     sleep.target suspend.target hibernate.target hybrid-sleep.target
   rm -rf /opt/kiosk /etc/kiosk /var/lib/kiosk /var/lib/kiosk-browser /etc/chromium/policies/managed/kiosk.json /etc/pam.d/kiosk \
-    /etc/systemd/system/kiosk-{agent,browser,firewall}.service /etc/systemd/{logind,system,journald}.conf.d/kiosk.conf \
-    /etc/sysctl.d/90-kiosk.conf /etc/default/grub.d/kiosk.cfg /etc/udev/rules.d/{72-kiosk-cameras,90-kiosk-input}.rules /etc/grub.d/01_kiosk
+    /etc/systemd/system/kiosk-{agent,browser,firewall,preload,splash,drivers}.service /etc/systemd/{logind,system,journald}.conf.d/kiosk.conf \
+    /etc/sysctl.d/90-kiosk.conf /etc/default/grub.d/kiosk.cfg /etc/udev/rules.d/{72-kiosk-cameras,90-kiosk-input}.rules /etc/grub.d/{01,06}_kiosk \
+    /etc/initramfs-tools/{conf.d/zz-kiosk,hooks/kiosk,scripts/init-top/kiosk} /etc/kernel/postinst.d/kiosk \
+    /etc/NetworkManager/conf.d/kiosk.conf
   userdel kiosk 2>/dev/null || true
+  update-initramfs -u
   [ ! -e /etc/default/grub ] || update-grub
   systemctl daemon-reload
   echo "This machine is no longer a kiosk. Restart to get its consoles back."

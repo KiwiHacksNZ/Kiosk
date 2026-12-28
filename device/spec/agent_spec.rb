@@ -9,6 +9,7 @@ require "kiosk/staff_log"
 require "kiosk/system"
 require "kiosk/controller"
 require "tmpdir"
+require "zlib"
 
 RSpec.describe Kiosk::Allowlist do
   def list(*patterns, pages: []) = described_class.new("patterns" => patterns, "pages" => pages)
@@ -289,6 +290,35 @@ RSpec.describe Kiosk::Browser do
   end
 end
 
+RSpec.describe Kiosk::Browser, "boot screen" do
+  it "goes once there is a page to see, and not before" do
+    browser = described_class.new
+    browser.allowlist = Kiosk::Allowlist.new("patterns" => [ "example.com" ])
+    { :@session => "s", :@target => "main", :@covered => true }.each { |name, value| browser.instance_variable_set(name, value) }
+    allow(browser).to receive_messages(system: true, page: {})
+    painted = ->(frame) { browser.send(:handle, "Page.lifecycleEvent", { "name" => "firstContentfulPaint", "frameId" => frame }, "s") }
+
+    painted.call("main")
+    browser.send(:moved_to, "#{Kiosk::Allowlist::LOCAL}/starting", nil)
+    painted.call("main")
+    browser.send(:moved_to, "https://example.com/", nil)
+    painted.call("an advert")
+    expect(browser).not_to have_received(:system)
+    2.times { painted.call("main") }
+    expect(browser).to have_received(:system).with("pkill", "-x", "kiosk-splash").once
+  end
+
+  it "has a picture saved the one way kiosk-splash can read" do
+    data = File.binread(File.expand_path("../agent/web/booting.png", __dir__))
+    width, height, *format = data[16, 13].unpack("NNC5")
+    expect(format).to eq [ 8, 2, 0, 0, 0 ]
+    expect(data[37, 4]).to eq "IDAT"
+    raw = Zlib.inflate(data[41, data[33, 4].unpack1("N")])
+    expect(raw.bytesize).to eq height * (width * 3 + 1)
+    expect((0...height).map { |y| raw.getbyte(y * (width * 3 + 1)) }.uniq).to eq [ 0 ]
+  end
+end
+
 RSpec.describe Kiosk::Browser, "history" do
   it "is forgotten once the new page is there, and tried again if refused" do
     browser = described_class.new
@@ -311,6 +341,20 @@ RSpec.describe Kiosk::Browser, "history" do
 end
 
 RSpec.describe Kiosk::Controller do
+  it "keeps the boot screen while the network is still coming, but not for ever" do
+    controller = described_class.allocate
+    browser = instance_double(Kiosk::Browser, ready?: true, show: true)
+    { :@lock => Monitor.new, :@browser => browser, :@token => "t", :@needs_showing => true,
+      :@state => { "settings" => { "home_url" => "https://example.com/" } } }.each { |name, value| controller.instance_variable_set(name, value) }
+    allow(Kiosk::System).to receive(:address).and_return(nil)
+    allow(controller).to receive(:now).and_return(10)
+    controller.send(:settle)
+    expect(browser).not_to have_received(:show)
+    allow(controller).to receive(:now).and_return(31)
+    controller.send(:settle)
+    expect(browser).to have_received(:show).with("https://example.com/")
+  end
+
   it "updates itself once after the machine starts, and only to something different" do
     Dir.mktmpdir do |folder|
       stub_const("Kiosk::Controller::UPDATE_CHECKED", "#{folder}/checked")

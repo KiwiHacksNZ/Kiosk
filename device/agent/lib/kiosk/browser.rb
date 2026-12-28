@@ -171,8 +171,11 @@ module Kiosk
 
     def attach(target)
       @target = target
+      @url = nil
+      @covered = true
       @session = @devtools.call("Target.attachToTarget", { targetId: target, flatten: true })["sessionId"]
       page("Page.enable")
+      page("Page.setLifecycleEventsEnabled", { enabled: true })
       page("Runtime.enable")
       page("Runtime.addBinding", { name: "kioskSignal", executionContextName: WORLD })
       install_tools
@@ -221,6 +224,16 @@ module Kiosk
       "(#{File.read(CHOOSE_CAMERA)})(#{JSON.generate(@wanted_camera)})" unless @wanted_camera.to_s.empty?
     end
 
+    # Takes away the picture that has hidden the browser since the display started.
+    # Only once there is a page to see: "starting" is not one, just more of the same.
+    def uncover
+      return if !@covered || @url.nil? || @url == "#{Allowlist::LOCAL}/starting"
+
+      @covered = false
+      Kiosk.log "The first page is on the screen"
+      system("pkill", "-x", "kiosk-splash")
+    end
+
     def tools(expression)
       page("Runtime.evaluate", { expression: "globalThis.#{expression}", contextId: @tools_context }) if @tools_context
     rescue DevTools::Error => e
@@ -249,6 +262,7 @@ module Kiosk
         frame = params["frame"]
         next_page(frame) unless frame["parentId"]
       when "Page.loadEventFired" then repaint
+      when "Page.lifecycleEvent" then uncover if params["name"] == "firstContentfulPaint" && params["frameId"] == @target
       when "Page.navigatedWithinDocument"
         moved_to(params["url"], nil) if params["frameId"] == @target
       end

@@ -1,0 +1,34 @@
+#!/usr/bin/ruby --disable=gems
+# frozen_string_literal: true
+
+# Copies a kernel driver without its list of places that can be traced:
+#
+#   xz -dc amdgpu.ko.xz | kiosk-quick-driver > amdgpu.ko
+#
+# While loading a driver, Linux searches all of its names again for each place on
+# that list. For AMD's graphics driver that is several seconds, during which other
+# drivers have to wait. Nothing else about the copy is different, but it no longer
+# matches Debian's signature, so that is taken off.
+SIGNED = "~Module signature appended~\n".b
+LISTS = %w[__mcount_loc .rela__mcount_loc].freeze
+
+driver = $stdin.binmode.read
+abort "This is not a 64-bit driver." unless driver.start_with?("\x7FELF\x02\x01".b)
+
+if driver.end_with?(SIGNED)
+  length = driver[-SIGNED.bytesize - 4, 4].unpack1("N")
+  driver = driver[0, driver.bytesize - SIGNED.bytesize - 12 - length]
+end
+
+table = driver[0x28, 8].unpack1("Q<")
+size, count, names = driver[0x3A, 6].unpack("S<3")
+section = ->(index) { table + index * size }
+names_at = driver[section.(names) + 0x18, 8].unpack1("Q<")
+found = (0...count).map(&section).select do |header|
+  name = names_at + driver[header, 4].unpack1("L<")
+  LISTS.include?(driver[name...driver.index("\0", name)])
+end
+abort "It has no such list." if found.empty?
+
+found.each { |header| driver[header + 0x20, 8] = [ 0 ].pack("Q<") } # Its size.
+$stdout.binmode.write(driver)

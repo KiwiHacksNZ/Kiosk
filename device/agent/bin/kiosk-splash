@@ -1,0 +1,175 @@
+#!/usr/bin/ruby --disable=gems
+# frozen_string_literal: true
+
+# Shows web/booting.png from when the display starts until the first page is
+# there to be seen. On a slow machine the browser takes seconds to open, and
+# without this the screen would be black, then white.
+#
+# It speaks just enough of Wayland to keep one still picture on the screen. The
+# agent ends it when the page has been drawn (Browser#uncover).
+#
+# With --console it draws on the bare console instead, until then: the graphics
+# driver clears the screen when it takes over from the firmware's.
+# With --export FOLDER it saves the picture decoded, for initramfs/draw.
+require "socket"
+require "zlib"
+
+PAPER = [ 0xffeae6e2 ].pack("L<")
+# So that a page which never draws anything does not hide the kiosk for ever.
+LONGEST = 20
+ACTIVATED = 4
+DISPLAY, REGISTRY, COMPOSITOR, SHM, SHELL = *1..5
+
+def picture
+  data = File.binread(File.expand_path("../web/booting.png", __dir__))
+  width, height = data[16, 8].unpack("NN")
+  # Saved with one block of data and no filters, which leaves nothing to decode.
+  raw = Zlib.inflate(data[41, data[33, 4].unpack1("N")])
+  rows = Array.new(height) { |y| raw[y * (width * 3 + 1) + 1, width * 3].unpack("C*").each_slice(3).flat_map { |r, g, b| [ b, g, r, 255 ] }.pack("C*") }
+  [ width, rows ]
+end
+
+def connect
+  UNIXSocket.new("#{ENV.fetch('XDG_RUNTIME_DIR')}/wayland-0")
+rescue SystemCallError
+  sleep 0.01
+  retry
+end
+
+def text(value) = [ value.bytesize + 1, value ].pack("L<Z#{(value.bytesize / 4 + 1) * 4}")
+
+def request(object, opcode, body = "", file: nil)
+  message = [ object, (body.bytesize + 8) << 16 | opcode ].pack("L<L<") + body
+  @wayland.sendmsg(message, 0, nil, *(Socket::AncillaryData.unix_rights(file) if file))
+end
+
+# New objects have to be numbered in order.
+def new_id = @last_id += 1
+
+def open_window
+  surface, shell_surface, window = new_id, new_id, new_id
+  request(COMPOSITOR, 0, [ surface ].pack("L<"))
+  request(SHELL, 2, [ shell_surface, surface ].pack("L<L<"))
+  request(shell_surface, 1, [ window ].pack("L<"))
+  request(surface, 6)
+  { surface:, shell_surface:, window: }
+end
+
+def pixels(width, height)
+  across, rows = picture
+  left, top = (width - across) / 2, (height - rows.size) / 2
+  left, top, across, rows = 0, 0, 0, [] if left.negative? || top.negative? # A tiny screen stays plain.
+  blank = PAPER * width
+  blank * top + rows.map { |row| PAPER * left + row + PAPER * (width - left - across) }.join + blank * (height - top - rows.size)
+end
+
+def make_buffer(width, height)
+  File.open(ENV.fetch("XDG_RUNTIME_DIR"), File::RDWR | File::TMPFILE, 0o600) do |file|
+    file.write(pixels(width, height))
+    file.flush
+    pool, buffer = new_id, new_id
+    request(SHM, 0, [ pool, file.size ].pack("L<l<"), file:)
+    # The kind that may be see-through, or the browser would not be asked to draw
+    # behind it.
+    request(pool, 0, [ buffer, 0, width, height, width * 4, 0 ].pack("L<l<4L<"))
+    buffer
+  end
+end
+
+def show(window)
+  request(window[:surface], 1, [ @buffer, 0, 0 ].pack("L<l<l<"))
+  request(window[:surface], 2, [ 0, 0, *@size ].pack("l<4"))
+  request(window[:surface], 6)
+end
+
+SCREEN = "/sys/class/graphics/fb0"
+
+def console_shape
+  return unless File.read("#{SCREEN}/bits_per_pixel").to_i == 32
+
+  [ *File.read("#{SCREEN}/virtual_size").split(",").map(&:to_i), File.read("#{SCREEN}/stride").to_i ]
+end
+
+# The console is cleared more than once: when the graphics driver takes over from
+# the firmware, and when Debian sets its font. So this looks whether the picture is
+# still there, by a row that goes through the words, and draws it again if not.
+def keep_on_console
+  shape = console_shape or return
+  width, height, stride = shape
+  @image, @shape = pixels(width, height), shape unless @shape == shape
+  row = [ height / 2 + 60, height - 1 ].min
+  line = @image[row * width * 4, width * 4]
+  File.open("/dev/fb0", "r+b") do |screen|
+    screen.sysseek(row * stride)
+    next if colours(screen.sysread(width * 4)) == colours(line)
+
+    padding = "\0".b * (stride - width * 4)
+    screen.sysseek(0)
+    screen.syswrite(padding.empty? ? @image : Array.new(height) { |y| @image[y * width * 4, width * 4] + padding }.join)
+  end
+rescue SystemCallError, EOFError
+  nil # There is none yet, or it is being replaced this moment.
+end
+
+# Without the fourth byte of each pixel, which screens do not all keep.
+def colours(line) = line.unpack("L<*").map { |pixel| pixel & 0xffffff }
+
+def watch_console
+  # Typing would otherwise move the picture up the screen.
+  system("stty", "-F", "/dev/tty1", "-echo", %i[out err] => File::NULL)
+  loop do
+    keep_on_console
+    sleep 0.05
+  end
+end
+
+case ARGV.first
+when "--console" then watch_console
+when "--export"
+  width, rows = picture
+  File.binwrite("#{ARGV[1]}/booting.raw", rows.join)
+  File.write("#{ARGV[1]}/booting.size", "#{width} #{rows.size}\n")
+  exit
+end
+
+@wayland = connect
+@last_id = SHELL
+globals = {}
+wanted = { "wl_compositor" => COMPOSITOR, "wl_shm" => SHM, "xdg_wm_base" => SHELL }
+request(DISPLAY, 1, [ REGISTRY ].pack("L<"))
+
+while (header = @wayland.read(8))
+  object, size = header.unpack("L<L<")
+  body = @wayland.read((size >> 16) - 8).to_s
+  case [ object, size & 0xffff ]
+  when [ DISPLAY, 0 ] then abort "The display refused: #{body[12..]}"
+  when [ REGISTRY, 0 ]
+    number, length = body.unpack("L<L<")
+    globals[body[8, length - 1]] = number
+    next if @first || (wanted.keys - globals.keys).any?
+
+    wanted.each { |name, id| request(REGISTRY, 0, [ globals[name] ].pack("L<") + text(name) + [ 1, id ].pack("L<L<")) }
+    @first = open_window
+    # Kept ready to go in front of the browser. The browser opens before it has
+    # anything to show, and would be plain white.
+    @cover = open_window
+  when [ SHELL, 0 ] then request(SHELL, 3, body)
+  when [ @first&.dig(:window), 0 ]
+    width, height, _, *states = body.unpack("l<l<L<L<*")
+    @size = [ width, height ] if width.positive? && height.positive?
+    if @active && !states.include?(ACTIVATED) && !@covering
+      @covering = true
+      show(@cover)
+      Thread.new { sleep(LONGEST) && exit!(0) }
+    end
+    @active = states.include?(ACTIVATED)
+  when [ @first&.dig(:shell_surface), 0 ], [ @cover&.dig(:shell_surface), 0 ]
+    request(object, 4, body)
+    # The size changes when the picture is turned.
+    next if @size.nil? || @size == @drawn
+
+    @buffer = make_buffer(*@drawn = @size)
+    show(@first)
+    show(@cover) if @covering
+  end
+end

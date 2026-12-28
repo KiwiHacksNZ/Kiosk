@@ -1,6 +1,12 @@
 [Unit]
 Description=Kiosk agent
-After=network.target systemd-udevd.service
+# As soon as its files can be read and written. It needs nothing else, and the
+# browser waits for it.
+DefaultDependencies=no
+RequiresMountsFor=/opt/kiosk /etc/kiosk /var/lib/kiosk
+After=systemd-remount-fs.service systemd-tmpfiles-setup-dev.service systemd-udevd.service
+Conflicts=shutdown.target
+Before=shutdown.target
 StartLimitIntervalSec=0
 
 [Service]

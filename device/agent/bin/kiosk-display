@@ -11,15 +11,23 @@ browser="$(dirname "$0")/kiosk-browser"
 XCURSOR_PATH="$(dirname "$0")/../cursors"
 export XCURSOR_PATH
 
+# The splash starts first, so that it is waiting when the display is ready for it.
+show() {
+  "$(dirname "$0")/kiosk-splash" &
+  splash=$!
+  /usr/bin/cage -- "$browser"
+  status=$?
+  kill "$splash" 2>/dev/null
+}
+
 started=$(date +%s)
-/usr/bin/cage -- "$browser"
-status=$?
+show
 
 # Failing at once usually means the graphics driver can't do what cage wants.
 # Drawing without it is slower, but beats a black screen.
 if [ "$status" -ne 0 ] && [ $(($(date +%s) - started)) -lt 4 ]; then
   echo "The display failed to start ($status). Trying again without graphics acceleration."
-  WLR_RENDERER=pixman /usr/bin/cage -- "$browser"
-  status=$?
+  export WLR_RENDERER=pixman
+  show
 fi
 exit "$status"

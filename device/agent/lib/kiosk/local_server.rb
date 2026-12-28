@@ -15,7 +15,7 @@ module Kiosk
   class LocalServer
     WEB = File.expand_path("../../web", __dir__)
     ORIGIN = "http://127.0.0.1:7070"
-    ASSETS = { "/mascot.png" => "image/png", "/Figtree.ttf" => "font/ttf", "/ABeeZee.ttf" => "font/ttf",
+    ASSETS = { "/mascot.png" => "image/png", "/booting.png" => "image/png", "/Figtree.ttf" => "font/ttf", "/ABeeZee.ttf" => "font/ttf",
                "/style.css" => "text/css", "/page.js" => "text/javascript" }.freeze
     PAGES = %w[starting welcome screen launcher offline staff enroll camera].freeze
     MAX_BODY = 65_536 # A long list of allowed sites.
