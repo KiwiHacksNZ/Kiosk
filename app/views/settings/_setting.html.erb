@@ -3,24 +3,31 @@
   own = target.overrides?(key)
   value = target.effective(key)
   inherited_value, source = target.inherited(key)
+  toggle = definition.type == :boolean
   name, id = "settings[#{key}]", "setting-#{key}"
 %>
-<div class="setting" data-controller="inherit">
-  <div>
-    <label for="<%= id %>"><%= definition.label %></label>
-    <% if definition.help %><p class="hint"><%= definition.help %></p><% end %>
-  </div>
-  <div class="setting-control">
+<% here = capture do %>
     <label class="source">
       <input type="hidden" name="<%= name %>[inherit]" value="1">
       <input type="checkbox" name="<%= name %>[inherit]" value="0" data-inherit-target="toggle" data-action="inherit#update" <%= "checked" if own %>>
       <span><%= own ? "Set here" : "Set here instead of #{source.downcase_first}" %></span>
     </label>
+<% end %>
+<div class="setting <%= "toggle" if toggle %>" data-controller="inherit">
+  <div>
+    <label for="<%= id %>"><%= definition.label %></label>
+    <% if definition.help %><p class="hint"><%= definition.help %></p><% end %>
+    <%= here if toggle %>
+  </div>
+  <% if toggle %>
+    <input type="hidden" name="<%= name %>[value]" value="0">
+    <input type="checkbox" role="switch" class="switch" id="<%= id %>" name="<%= name %>[value]" value="1" <%= "checked" if value %>
+           data-inherit-target="switch" data-inherited="<%= inherited_value %>" data-action="inherit#own">
+  <% else %>
+  <div class="setting-control">
+    <%= here %>
     <fieldset class="field-value" data-inherit-target="value" <%= "disabled" unless own %>>
       <% case definition.type %>
-      <% when :boolean %>
-        <input type="hidden" name="<%= name %>[value]" value="0">
-        <input type="checkbox" role="switch" class="switch" id="<%= id %>" name="<%= name %>[value]" value="1" <%= "checked" if value %>>
       <% when :integer %>
         <span class="with-unit"><input type="number" id="<%= id %>" name="<%= name %>[value]" value="<%= value %>" min="<%= definition.range.min %>" max="<%= definition.range.max %>" required><%= definition.unit %></span>
       <% when :url %>
@@ -56,4 +63,5 @@
       <% end %>
     </fieldset>
   </div>
+  <% end %>
 </div>

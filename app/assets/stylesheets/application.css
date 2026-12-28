@@ -8,7 +8,7 @@
   --ink: #132f1e; --text: #2e522b; --muted: #526158;
   --leaf: #76b070; --leaf-hover: #88bc82; --leaf-soft: rgba(118, 176, 112, .18);
   --sky-soft: #ddf4fc; --link: #155a72;
-  --border: rgba(19, 47, 30, .14); --border-strong: rgba(19, 47, 30, .32); --field: #65746a;
+  --border: rgba(19, 47, 30, .14); --border-strong: rgba(19, 47, 30, .32); --switch-off: #cdc6bd; --field: #65746a;
   --success: #205b2a; --success-soft: #ddf2df;
   --warning: #6a4b00; --warning-soft: #fff0c7;
   --danger: #8a241e; --danger-soft: #f9ddda;
@@ -23,7 +23,7 @@
     --paper: #0f1511; --surface: #18211b; --surface-2: #1f2a22;
     --ink: #eef4ee; --text: #d5e2d6; --muted: #a3b3a6;
     --leaf-soft: rgba(118, 176, 112, .2); --link: #8fd4ee;
-    --border: rgba(238, 244, 238, .14); --border-strong: rgba(238, 244, 238, .32); --field: #8b9b8e;
+    --border: rgba(238, 244, 238, .14); --border-strong: rgba(238, 244, 238, .32); --switch-off: #435047; --field: #8b9b8e;
     --success: #a5dca9; --success-soft: #1d3a23; --warning: #f2d27a; --warning-soft: #3d3212;
     --danger: #f5aaa3; --danger-soft: #45201d; --info: #a5dff3; --info-soft: #15343f;
     color-scheme: dark;
@@ -166,14 +166,6 @@ input:not([type="checkbox"], [type="radio"], [type="color"], [type="hidden"]), s
 textarea { min-height: 84px; resize: vertical; }
 input[type="color"] { width: 64px; height: var(--control); padding: 2px; border: 1px solid var(--field); border-radius: 9px; background: var(--surface); }
 input[type="checkbox"] { width: 20px; height: 20px; accent-color: #2e522b; margin: 0; }
-/* On or off. A checkbox underneath, so it works like one everywhere. */
-input.switch { appearance: none; position: relative; flex: none; width: 54px; height: 32px; border: 0; border-radius: 999px; background: var(--field); cursor: pointer; transition: background-color 140ms; }
-input.switch::before { content: ""; position: absolute; inset: 4px auto auto 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); transition: transform 140ms; }
-input.switch::after { content: ""; position: absolute; inset: -7px; } /* Easier to hit with a finger. */
-input.switch:checked { background: var(--success); }
-input.switch:checked::before { transform: translateX(22px); }
-input.switch:disabled { cursor: not-allowed; }
-@media (forced-colors: active) { input.switch { appearance: auto; } input.switch::before { display: none; } }
 .hint { color: var(--muted); font-size: 13.5px; }
 .inline { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .inline select, .inline input:not([type="checkbox"], [type="color"]) { width: auto; min-width: 150px; }
@@ -189,10 +181,21 @@ input.switch:disabled { cursor: not-allowed; }
 .with-unit { display: flex; align-items: center; gap: 8px; }
 .with-unit input { max-width: 110px; }
 .source { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; color: var(--text); }
+.source input { flex: none; }
 .checks { display: grid; gap: 8px; }
 .checks label { display: flex; gap: 8px; align-items: center; font-weight: 500; }
 .save-bar { position: sticky; bottom: var(--tabs, 0px); background: var(--paper); padding: 12px 0; display: flex; gap: 10px; border-top: 1px solid var(--border); z-index: 1; }
 @media (max-width: 640px) { .setting { grid-template-columns: minmax(0, 1fr); } }
+/* Apple's switch in our green, as in Nest's app: at the end of its row, after what
+   it is for. A checkbox underneath, so it works like one everywhere. */
+.setting.toggle { grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 60px; }
+.setting.toggle .source { margin-top: 8px; }
+input.switch { appearance: none; position: relative; flex: none; width: 51px; height: 31px; border: 0; border-radius: 999px; background: var(--switch-off); cursor: pointer; transition: background-color 220ms; }
+input.switch::before { content: ""; position: absolute; inset: 2px auto auto 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .15), 0 1px 2px rgba(0, 0, 0, .16); transition: transform 220ms cubic-bezier(.3, 0, .2, 1); }
+input.switch::after { content: ""; position: absolute; inset: -7px; } /* Easier to hit with a finger. */
+input.switch:checked { background: var(--leaf); }
+input.switch:checked::before { transform: translateX(20px); }
+@media (forced-colors: active) { input.switch { appearance: auto; } input.switch::before { display: none; } }
 
 .flash { padding: 12px 16px; border-radius: var(--radius); border: 1px solid currentColor; background: var(--success-soft); color: var(--success); font-weight: 550; }
 .flash.alert { background: var(--danger-soft); color: var(--danger); }

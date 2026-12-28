@@ -137,9 +137,10 @@ const settingRow = (entry) => {
   control.querySelectorAll("button, select, textarea, input:not([type=checkbox]), .switch").forEach((part) => {
     part.setAttribute("aria-label", part.textContent === "Save" ? `Save ${entry.label}` : entry.label);
   });
-  control.append(note);
-  return make("div", { className: "setting" },
-    make("div", {}, make("span", { className: "label", textContent: entry.label }), make("p", { className: "hint", textContent: entry.help || "" })), control);
+  const about = make("div", {}, make("span", { className: "label", textContent: entry.label }), make("p", { className: "hint", textContent: entry.help || "" }));
+  const toggle = entry.type === "boolean";
+  (toggle ? about : control).append(note);
+  return make("div", { className: toggle ? "setting toggle" : "setting" }, about, control);
 };
 const readSettings = async () => {
   complain($("#settings"));
