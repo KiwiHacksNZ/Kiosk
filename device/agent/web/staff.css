@@ -68,7 +68,7 @@ main { padding: 32px clamp(16px, 3vw, 40px) 64px; min-width: 0; }
 }
 
 /* Buttons and cards */
-.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control); padding: 6px 16px; border-radius: var(--radius); border: 1.5px solid var(--border-strong); background: var(--surface); color: var(--ink); font: 650 15px/1.2 Figtree, sans-serif; cursor: pointer; overflow-wrap: anywhere; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control); padding: 6px 16px; border-radius: var(--radius); border: 1.5px solid var(--border-strong); background: var(--surface); color: var(--ink); font: 650 15px/1.2 Figtree, sans-serif; cursor: pointer; }
 .button:hover { background: var(--surface-2); }
 .button:active { transform: scale(.98); }
 .button.primary, .button[aria-pressed="true"] { background: var(--leaf); }
@@ -101,7 +101,7 @@ input[type="checkbox"] { width: 24px; height: 24px; flex: none; accent-color: #2
 .setting:first-of-type { border-top: 0; }
 .setting-control { display: grid; gap: 8px; justify-items: start; }
 .with-unit { display: flex; align-items: center; gap: 8px; }
-.with-unit input { max-width: 120px; }
+.with-unit input { max-width: 120px; min-width: 0; }
 .checks { display: grid; gap: 4px; }
 .checks label { display: flex; gap: 10px; align-items: center; min-height: 40px; font-weight: 500; overflow-wrap: anywhere; }
 .note { font-weight: 600; font-size: 14.5px; }
@@ -110,6 +110,8 @@ input[type="checkbox"] { width: 24px; height: 24px; flex: none; accent-color: #2
 
 .networks { display: grid; gap: 8px; }
 .networks .button { justify-content: space-between; text-align: left; font-weight: 550; }
+/* Names other people chose, which can be long and without a space. */
+.networks .button, #cameras .button { min-width: 0; overflow-wrap: anywhere; }
 .networks:empty { display: none; }
 canvas, video { display: block; width: 100%; height: 50vh; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); touch-action: none; }
 video { background: #0d120f; }
