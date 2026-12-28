@@ -5,7 +5,7 @@
 
 <section class="card">
   <h2>From Debian</h2>
-  <p>On a machine running Debian 13 without a desktop, run this as root and enter the code:</p>
+  <p>On a machine running Debian 13, run this as root and enter the code. It becomes a kiosk and nothing else: a desktop on it is removed, with its apps.</p>
   <%= render "installer/command" %>
   <p class="hint">curl works too: <code>curl -fsSL <%= Rails.configuration.x.app_url %>/install | bash</code></p>
 </section>

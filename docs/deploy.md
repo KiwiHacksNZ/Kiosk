@@ -141,7 +141,7 @@ Cloudflare. Then open the address and sign in. You should be an admin.
 ## 6. The first kiosk
 
 1. **Add kiosk** and note the code.
-2. On a Debian 13 machine without a desktop, as root:
+2. On a Debian 13 machine, as root:
    `wget -qO- https://kiosk.example.com/install | bash`
 3. It restarts, and the dashboard shows it as **Online**.
 4. Press **Panic**. The dashboard should go from "Shutting down" to "Shut down" within a couple

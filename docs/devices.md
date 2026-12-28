@@ -3,7 +3,7 @@
 ## What you need
 
 - A 64-bit PC or laptop. The USB installer is for Intel and AMD only.
-- Debian 13 **without a desktop**, or nothing at all if you use the USB installer.
+- Debian 13, with or without a desktop, or nothing at all if you use the USB installer.
 - A network connection that can reach the dashboard.
 
 Before a kiosk goes out in public, set a BIOS password and turn off USB booting. No
@@ -24,6 +24,10 @@ wget -qO- https://YOUR-HOST/install | bash
 
 or `curl -fsSL https://YOUR-HOST/install | bash`. It asks for the code, installs
 everything and restarts as a kiosk.
+
+The machine becomes a kiosk and nothing else. A desktop is removed, with every app in
+its menu and whatever was only there for them. Files in home folders, networks, drivers
+and other things you added stay. `--uninstall` does not bring the desktop back.
 
 Options go after `bash -s --`:
 
@@ -123,7 +127,7 @@ from the restart after that.
 | | |
 |---|---|
 | "That code is not valid or has expired" | Codes work once and for 24 hours. Make another |
-| "This machine has a desktop installed" | Start from Debian without a desktop |
+| "No connection" after converting a machine with a desktop | The Wi-Fi password was locked in somebody's keyring. Enter it again under **Set up Wi-Fi** |
 | Stays "Installing" | Look at the machine's screen, then `/var/log/kiosk-install.log` |
 | Offline | Open the staff menu with a USB key and check the Wi-Fi |
 | The Wi-Fi list in the staff menu is empty | Update its software, then restart it. Setup hands Debian's Wi-Fi to the staff menu, from the next restart. It leaves fixed addresses and office logins as they were, and says so in `/var/log/kiosk-install.log` |

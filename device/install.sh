@@ -1,5 +1,6 @@
 #!/bin/bash
-# Turns a Debian 13 machine into a kiosk.
+# Turns a Debian 13 machine into a kiosk and nothing else: a desktop that is on it
+# goes, with its apps. Files in home folders stay.
 #
 #   wget -qO- __KIOSK_SERVER__/install | bash
 #
@@ -16,7 +17,15 @@ set -Eeuo pipefail
 
 SERVER="__KIOSK_SERVER__"
 LOG=/var/log/kiosk-install.log
-CODE="" KEEP_SSH="" UPDATE="" REBOOT=1 UNATTENDED=""
+CHOSEN=/var/lib/kiosk/chosen-packages
+PACKAGES=(
+  chromium chromium-sandbox cage wlr-randr foot xwayland ruby curl ca-certificates
+  pipewire pipewire-pulse wireplumber
+  network-manager wpasupplicant iw nftables pciutils mokutil procps cpio busybox initramfs-tools
+  libpam-systemd dbus-user-session libgl1-mesa-dri unattended-upgrades
+  fonts-noto-core fonts-noto-mono fonts-noto-color-emoji
+)
+CODE="" KEEP_SSH="" UPDATE="" REBOOT=1 UNATTENDED="" DESKTOP=""
 
 main() {
   while [ $# -gt 0 ]; do
@@ -42,6 +51,7 @@ main() {
     [ -s /etc/kiosk/token ] || [ -s /etc/kiosk/server ] || die "This machine is not a kiosk yet."
   else
     printf '%s\n' "$SERVER" > /etc/kiosk/server
+    DESKTOP=$(desktops)
     [ -s /etc/kiosk/token ] || enroll
     if [ -z "$KEEP_SSH" ] && interactive && systemctl is-active -q ssh 2>/dev/null; then
       whiptail --title "Kiosk setup" --defaultno --yesno \
@@ -51,6 +61,7 @@ main() {
   fi
 
   step "Installing the browser and display software" install_packages
+  [ -n "$UPDATE" ] || step "Removing what a kiosk does not need" clear_out
   step "Installing the kiosk software" install_agent
   step "Finding drivers for this hardware" install_drivers
   step "Preparing the network" move_wifi
@@ -64,6 +75,8 @@ main() {
     echo
     echo "Done. Restarting into kiosk mode in 5 seconds."
     sleep 5
+    # A desktop whose files are gone does not always close when asked.
+    [ -z "$DESKTOP" ] || systemd-run -q bash -c "systemctl kill -s KILL 'session-*.scope'; systemctl reboot"
     systemctl reboot
   else
     echo "Done. Restart to begin kiosk mode."
@@ -97,10 +110,6 @@ check_machine() {
   . /etc/os-release
   [ "${ID:-}" = debian ] || die "This needs Debian 13. This machine runs ${PRETTY_NAME:-something else}."
   [ "${VERSION_ID:-}" = 13 ] || die "This needs Debian 13. This machine runs $PRETTY_NAME. Touchscreens are unreliable with the older display software in Debian 12."
-  # Installed desktops would fight over the screen.
-  if systemctl is-enabled display-manager >/dev/null 2>&1 && [ ! -e /opt/kiosk/current ]; then
-    die "This machine has a desktop installed. Start from a Debian without one."
-  fi
 }
 
 # --- enrolment ----------------------------------------------------------------
@@ -119,15 +128,16 @@ send_code() {
 }
 
 enroll() {
-  local answer message=""
+  local answer message="" desktop=""
+  [ -z "$DESKTOP" ] || desktop=" Its desktop and apps will be removed. Files in home folders stay."
   if interactive && ! command -v whiptail >/dev/null; then
     { apt-get update -q && apt-get install -qy whiptail; } >> "$LOG" 2>&1
   fi
   while :; do
     if interactive; then
       CODE=$(whiptail --title "Kiosk setup" --inputbox \
-        "${message}Enter the code shown on the dashboard.\n\nThis machine will become a kiosk: it will show only the browser, and its consoles will be turned off." \
-        14 64 3>&1 1>/dev/tty 2>&3 < /dev/tty) || die "Setup cancelled. Nothing was changed."
+        "${message}Enter the code shown on the dashboard.\n\nThis machine will become a kiosk: it will show only the browser, and its consoles will be turned off.$desktop" \
+        16 64 3>&1 1>/dev/tty 2>&3 < /dev/tty) || die "Setup cancelled. Nothing was changed."
       answer=$(send_code "$CODE" 2>&1 || true)
       CODE=""
     else
@@ -161,6 +171,8 @@ wait_for_apt() {
 
 install_packages() {
   wait_for_apt
+  # For clear_out, before anything here upsets it. Kept if setup has to run again.
+  [ -e "$CHOSEN" ] || [ -n "$UPDATE" ] || apt-mark showmanual > "$CHOSEN"
   apt-get update -q
   if [ -n "$UPDATE" ]; then
     # Settings files we changed stay as they are. A package that will not upgrade
@@ -168,12 +180,54 @@ install_packages() {
     apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold upgrade -qy --with-new-pkgs ||
       echo "Some system updates could not be installed."
   fi
-  apt-get -o DPkg::Lock::Timeout=300 install -qy --no-install-recommends \
-    chromium chromium-sandbox cage wlr-randr foot xwayland ruby curl ca-certificates \
-    pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth- \
-    network-manager wpasupplicant iw nftables pciutils mokutil procps cpio busybox initramfs-tools \
-    libpam-systemd dbus-user-session libgl1-mesa-dri unattended-upgrades \
-    fonts-noto-core fonts-noto-mono fonts-noto-color-emoji
+  apt-get -o DPkg::Lock::Timeout=300 install -qy --no-install-recommends "${PACKAGES[@]}" libspa-0.2-bluetooth-
+}
+
+# The installed packages that own files like these.
+owners() { { dpkg -S "$@" 2>/dev/null || true; } | sed -n '/^diversion by/!s/: .*//p' | tr -d ' ' | tr , '\n' | sort -u; }
+
+# Those of these packages that are here. Names may have a * in them.
+installed() { { dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' "$@" 2>/dev/null || true; } | awk '$1 == "ii" { print $2 }'; }
+
+# The desktops on this machine, what signs people in to them, and what hides the start.
+desktops() {
+  { owners '/usr/share/xsessions/*' '/usr/share/wayland-sessions/*' '/usr/lib/systemd/system/plymouth-start.service'
+    owners "$(readlink -f /etc/systemd/system/display-manager.service)"
+  } | grep -vxF "$(printf '%s\n' "${PACKAGES[@]}")" || true
+}
+
+# Takes away the desktop, everything that has a place in its menu, and then all that
+# was only there for those. What somebody added besides, such as a VPN, stays.
+clear_out() {
+  local list keep signin hold=/usr/sbin/policy-rc.d status=0
+  mapfile -t list < <(owners '/usr/share/applications/*.desktop'; installed 'task-*')
+  # Drivers and the like, which a desktop's own list may be all that keeps here.
+  keep=$({
+    grep -vxF "$(printf '%s\n' "${list[@]}")" "$CHOSEN"
+    installed "${PACKAGES[@]}" 'firmware-*' '*-microcode' '*-dkms' 'linux-image-*64' 'linux-headers-*64' 'grub-*' \
+      shim-signed efibootmgr 'cryptsetup*' lvm2 mdadm openssh-server sudo whiptail wget | grep -vE '^linux-.*[0-9]\.[0-9]'
+  } | sort -u)
+
+  # This may be running in a window of the desktop it removes. Leaving the sign-in
+  # screen going until the restart, and with it the desktop, lets this finish.
+  signin=$(basename "$(readlink -f /etc/systemd/system/display-manager.service)" .service)
+  if [ -e "$hold" ]; then hold=""; else
+    printf '#!/bin/sh\ncase "$1" in %s*|display-manager*) exit 101 ;; esac\n' "${signin%%[0-9]*}" > "$hold"
+    chmod 755 "$hold"
+  fi
+  mapfile -t list < <(desktops)
+  [ ${#list[@]} -eq 0 ] || remove purge "${list[@]}" || status=$?
+  # Removing a bundle marks all it brought as asked for by hand, so this comes after.
+  installed '*' | grep -xF "$keep" | xargs apt-mark manual
+  apt-mark showmanual | { grep -vxF "$keep" || true; } | xargs -r apt-mark auto
+  remove autoremove --purge || status=$?
+  [ -z "$hold" ] || rm -f "$hold"
+  [ "$status" -ne 0 ] || rm -f "$CHOSEN"
+  return "$status"
+}
+
+remove() {
+  apt-get -o DPkg::Lock::Timeout=300 -o APT::AutoRemove::RecommendsImportant=false -o APT::AutoRemove::SuggestsImportant=false -qy "$@"
 }
 
 install_agent() {
@@ -222,6 +276,8 @@ move_wifi() {
   mkdir -p /etc/NetworkManager/conf.d
   printf '[device]\nwifi.scan-rand-mac-address=no\n' > /etc/NetworkManager/conf.d/kiosk.conf
   systemctl enable NetworkManager
+  # A desktop can keep a network for one person, who will not be signing in again.
+  sed -i '/^permissions=/d' /etc/NetworkManager/system-connections/*.nmconnection 2>/dev/null || true
   [ -e "$file" ] && grep -qP '^\s*iface\s+(?!lo\b)' "$file" || return 0
   if grep -rqsE '^\s*iface\s+\S+\s+inet6?\s+static' "$file" "$file.d"; then
     echo "Leaving $file alone because it sets a fixed address."
