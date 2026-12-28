@@ -9,6 +9,8 @@ require "kiosk/log"
 module Kiosk
   # The machine itself: display, sound, power, network and what it is made of.
   module System
+    TERMINAL = "kiosk-terminal.service"
+
     module_function
 
     # --- display -----------------------------------------------------------
@@ -42,6 +44,20 @@ module Kiosk
     end
 
     def display_socket = Dir["/run/user/#{Process::UID.from_name('kiosk')}/wayland-*"].reject { |path| path.end_with?(".lock") }.min
+
+    # A root shell over the browser, until somebody leaves it or close_terminal.
+    # Runs apart from the agent, which has less memory and cannot see /root, but
+    # never outlives it: nothing else would close it when the key comes out.
+    def run_terminal
+      system("systemd-run", "--unit=#{TERMINAL}", "--quiet", "--collect", "--wait",
+        "--property=BindsTo=kiosk-agent.service", "--property=After=kiosk-agent.service", "--property=KillSignal=SIGKILL",
+        "--property=WorkingDirectory=/root", "--setenv=HOME=/root", "--setenv=USER=root", "--setenv=SHELL=/bin/bash",
+        "--setenv=LANG=C.UTF-8", "--setenv=WAYLAND_DISPLAY=#{display_socket}",
+        "/usr/bin/foot", "--config=/dev/null", "--term=xterm-256color", "--fullscreen", "--override=font=Noto Sans Mono:size=13",
+        "/bin/bash", "--login")
+    end
+
+    def close_terminal = system("systemctl", "stop", TERMINAL, err: File::NULL)
 
     # --- sound -------------------------------------------------------------
 

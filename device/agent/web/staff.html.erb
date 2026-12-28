@@ -10,10 +10,14 @@
 <% end -%>
     <button data-show="details">Details</button>
     <button data-show="tests">Test the hardware</button>
+<% if kiosk.terminal_allowed? -%>
+    <button data-terminal>Terminal</button>
+<% end -%>
     <button data-do="restart_browser">Restart browser</button>
     <button data-do="reboot">Restart device</button>
     <button data-do="poweroff">Power off</button>
   </div>
+  <p class="error" role="alert"></p>
   <button class="primary" data-home>Done</button>
 </section>
 <section class="panel wide" id="settings" hidden>

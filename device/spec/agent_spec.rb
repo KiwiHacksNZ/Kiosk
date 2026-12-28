@@ -360,7 +360,7 @@ RSpec.describe Kiosk::Controller, "settings changed in the staff menu" do
         staff: { "id" => "1", "name" => "Jo" }, state: { "settings" => { "touch_enabled" => true, "idle_timeout_seconds" => 20, "rotation" => "0" }, "form" => form } }
         .each { |name, value| controller.instance_variable_set("@#{name}", value) }
       allow(controller).to receive(:apply) { |state| controller.instance_variable_set(:@state, controller.send(:with_unsent_changes, state)) }
-      allow(Kiosk::System).to receive(:cameras).and_return([])
+      allow(Kiosk::System).to receive_messages(cameras: [], close_terminal: true)
     end
   end
 
@@ -396,6 +396,30 @@ RSpec.describe Kiosk::Controller, "settings changed in the staff menu" do
     controller.instance_variable_set(:@staff, nil)
     expect(controller.change_setting("touch_enabled", false)).to be_a String
     expect(shown("touch_enabled")).to be true
+  end
+
+  describe "the terminal" do
+    before { allow(controller).to receive_messages(send_staff_event: nil, go_home: nil, report: nil, apply_allowlist: nil) }
+
+    it "opens only for a key in the kiosk" do
+      expect(Kiosk::System).not_to receive(:run_terminal)
+      expect(controller.open_terminal).to include "staff key"
+    end
+
+    it "is closed, with input off, before anybody else can use the kiosk" do
+      done = Queue.new
+      allow(Kiosk::System).to receive(:run_terminal) { done.pop }
+      controller.instance_variable_set(:@staff_drive, "sda1")
+      expect(controller.open_terminal).to be_nil
+      expect(inputs).to have_received(:block_shortcuts).with([])
+
+      expect(inputs).to receive(:disable_all).ordered
+      expect(Kiosk::System).to receive(:close_terminal).ordered
+      expect(inputs).to receive(:block_shortcuts).with(Kiosk::KeyFilter::DEFAULT).ordered
+      controller.send(:key_removed, "sda1")
+      expect(controller.terminal_allowed?).to be false
+      done << true
+    end
   end
 end
 

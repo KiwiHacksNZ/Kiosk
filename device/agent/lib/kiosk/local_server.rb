@@ -115,6 +115,7 @@ module Kiosk
         {}
       when "settings" then { settings: kiosk.settings_form }
       when "set" then { error: kiosk.change_setting(input["key"], input["value"]) }
+      when "terminal" then { error: kiosk.open_terminal }
       when "networks" then { networks: System.wifi_networks }
       when "join"
         error = System.join_wifi(input["ssid"].to_s, input["password"].to_s)

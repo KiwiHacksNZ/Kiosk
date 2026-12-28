@@ -8,7 +8,7 @@ class StaffKey < ApplicationRecord
   LIFETIMES = { "Never" => "", "1 day" => 1, "1 week" => 7, "1 month" => 30, "6 months" => 182, "1 year" => 365 }.freeze
   # What a kiosk may say was done with one.
   ACTIONS = %w[opened closed refused wifi_joined browser_restarted device_restarted powered_off
-    brightness_changed volume_changed setting_changed].freeze
+    brightness_changed volume_changed setting_changed terminal_opened].freeze
 
   belongs_to :group, optional: true
   has_many :commands, dependent: nil

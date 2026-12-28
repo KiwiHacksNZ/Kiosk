@@ -13,6 +13,7 @@
 | Connect over the network | Nothing listens. The firewall refuses everything except ping, and SSH if you kept it |
 | Edit the boot menu | It is locked with a random password that is not kept |
 | Break out through the browser | Chromium runs as a user with no login and no administrative rights, inside its own sandbox |
+| Get a command line | Only the staff menu's terminal has one, and only while a staff key is in the kiosk. It closes when the key comes out |
 | Copy a stolen kiosk's login | Disconnect it on the dashboard and the login stops working. It could only ever act as that one kiosk |
 | Make a staff key from a kiosk or the database | Both hold public keys only. A kiosk that writes a key to a drive for an admin does not keep it |
 
@@ -39,6 +40,7 @@ accounts with two-factor sign-in.
 - The kiosk calls the dashboard over HTTPS and keeps one encrypted WebSocket open.
 - It enrols with a one-time code and gets its own token. The dashboard stores only a hash.
 - It accepts a fixed list of instructions. There is no way to send one a shell command.
+  The terminal in the staff menu can only be opened and used at the kiosk.
 - An update installs what the dashboard serves, as root. **Whoever controls
   the dashboard's server controls the kiosks**, so look after its deployment.
 
@@ -49,8 +51,8 @@ accounts with two-factor sign-in.
   Wi-Fi passwords and that kiosk's token. Disconnect a stolen kiosk and change the Wi-Fi
   password if it matters.
 - **Holding the power button**, which switches any computer off.
-- **A copied staff key.** The file is all it takes, so give each an expiry date and revoke
-  lost ones.
+- **A copied staff key.** The file is all it takes, and it gives root access to the kiosks it
+  opens, through the terminal. Give each an expiry date and revoke lost ones.
 - **What the allowed sites do.** A site that links to a file manager or lets people post
   things still does on a kiosk.
 - **People looking at previews.** Anyone with the viewer role sees small pictures of the

@@ -167,6 +167,33 @@ module Kiosk
       nil
     end
 
+    # Only with a key in: a menu opened from the dashboard is there for whoever
+    # is standing at the kiosk.
+    def terminal_allowed? = !@staff_drive.nil?
+
+    def open_terminal
+      terminal = Object.new
+      @lock.synchronize do
+        return "Put a staff key in to use the terminal." unless terminal_allowed?
+        return if @terminal
+
+        @terminal = terminal
+        apply_inputs
+      end
+      staff_action("terminal_opened")
+      Thread.new do
+        Kiosk.attempt("The terminal") { System.run_terminal or Kiosk.log("The terminal closed with an error") }
+        @lock.synchronize do
+          next unless @terminal.equal?(terminal) # Closed by us, and seen to.
+
+          @terminal = nil
+          @staff_used_at = now
+          apply_inputs
+        end
+      end
+      nil
+    end
+
     def staff_name = @staff&.fetch("name")
 
     def leave_staff_menu
@@ -292,9 +319,11 @@ module Kiosk
     end
 
     def apply_inputs
-      @inputs.block_shortcuts(settings.fetch("blocked_shortcuts", KeyFilter::DEFAULT))
-      # A machine with nothing to protect yet may need one to type its code.
-      @inputs.allow_usb(!enrolled? || settings["usb_input_enabled"] == true)
+      # Editors in the terminal need the keys that browsers must not have.
+      @inputs.block_shortcuts(@terminal ? [] : settings.fetch("blocked_shortcuts", KeyFilter::DEFAULT))
+      # A machine with nothing to protect yet may need one to type its code, and
+      # one with only a touchscreen needs one for the terminal.
+      @inputs.allow_usb(!enrolled? || !@terminal.nil? || settings["usb_input_enabled"] == true)
       return @inputs.enable(touch: true, keyboard: true, pointer: true) if @staff
       return @inputs.disable_all unless open?
 
@@ -351,9 +380,19 @@ module Kiosk
 
     # Opening it again takes putting the key in again.
     def close_staff_menu(reason)
+      stop_terminal
       send_staff_event(@staff_log.add("closed", key: @staff, detail: reason))
       @staff = @staff_drive = nil
       staff_menu_changed
+    end
+
+    # Nobody may type in it once the key is out, not even while it closes.
+    def stop_terminal
+      return unless @terminal
+
+      @terminal = nil
+      @inputs.disable_all
+      System.close_terminal
     end
 
     def staff_menu_changed
@@ -550,7 +589,8 @@ module Kiosk
     def forget
       @lock.synchronize do
         FileUtils.rm_f([ "#{CONFIG}/token", "#{DATA}/state.json" ])
-        @token = @staff = nil
+        stop_terminal
+        @token = @staff = @staff_drive = nil
         @staff_log.clear
         @link&.stop
         apply({})

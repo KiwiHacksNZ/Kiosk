@@ -247,6 +247,10 @@ if ($("#menu")) {
   });
   // What the battery is doing changes from one moment to the next.
   setInterval(() => { if (!$("#details").hidden) refresh(); }, 5000);
+  document.querySelector("[data-terminal]")?.addEventListener("click", async () => {
+    const { error } = await staff("terminal");
+    complain($("#menu"), error);
+  });
   document.querySelectorAll("#levels input").forEach((slider) => {
     slider.oninput = () => showLevel(slider);
     slider.onchange = async () => {
