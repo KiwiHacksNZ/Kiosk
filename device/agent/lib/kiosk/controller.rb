@@ -278,7 +278,7 @@ module Kiosk
         policy_changed = BrowserPolicy.write({ "camera_enabled" => true, "microphone_enabled" => true }.merge(settings), Allowlist.new(state.fetch("allowed", {})))
         # Also what ends the use of a camera that has just been turned off.
         cameras_changed = block_cameras
-        @browser.restart if (policy_changed || cameras_changed) && @browser.ready?
+        restart_for(policy_changed ? "its rules changed" : "the cameras it may use changed") if (policy_changed || cameras_changed) && @browser.ready?
         Kiosk.attempt("Page tools") do
           @browser.configure_page({ onScreenKeyboard: settings["on_screen_keyboard"] == true },
             camera: settings["camera_name"].to_s, camera_turn: settings.fetch("camera_rotation", "0"))
@@ -286,6 +286,11 @@ module Kiosk
         apply_hardware if settings != @applied&.fetch("settings", nil)
         @applied = state
       end
+    end
+
+    def restart_for(reason)
+      Kiosk.log "Restarting the browser: #{reason}"
+      @browser.restart
     end
 
     def block_cameras = System.block_cameras(settings.fetch("blocked_cameras", []))
@@ -468,7 +473,7 @@ module Kiosk
         attached = @browser.ensure_attached
         revive_browser(attached)
         # One may have been plugged in since.
-        @browser.restart if block_cameras && attached
+        restart_for("the cameras it may use changed") if block_cameras && attached
         settle
         turn_display if attached
         @browser.forget_past if attached

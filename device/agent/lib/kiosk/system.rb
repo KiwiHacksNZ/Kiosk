@@ -235,7 +235,10 @@ module Kiosk
       nodes.map do |node, name|
         mode = names.include?(name) ? 0o600 : 0o660
         path = "#{dev}/#{node}"
-        next false if File.stat(path).mode & 0o777 == mode
+        found = File.stat(path)
+        # A new camera is root's alone until udev has seen to it, a moment later.
+        # Nothing else can open it before then, so nothing has changed.
+        next false if found.gid.zero? || found.mode & 0o777 == mode
 
         File.chmod(mode, path)
         true

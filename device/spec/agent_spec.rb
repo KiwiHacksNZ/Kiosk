@@ -271,6 +271,13 @@ RSpec.describe Kiosk::System, ".block_cameras" do
       expect(modes.call).to eq [ 0o660, 0o660, 0o600 ]
     end
   end
+
+  it "leaves a camera that is still being set up alone, so that starting does not restart the browser" do
+    allow(File).to receive(:stat).with("/dev/video0").and_return(instance_double(File::Stat, mode: 0o20600, gid: 0))
+    allow(File).to receive(:chmod)
+    expect(described_class.block_cameras([], nodes: { "video0" => "Front" })).to be false
+    expect(File).not_to have_received(:chmod)
+  end
 end
 
 RSpec.describe Kiosk::Browser do
