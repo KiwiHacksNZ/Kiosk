@@ -75,7 +75,7 @@ follows its group for that setting.
 
 Pick from the cameras your kiosks have reported. The numbers after a name, such as
 `(04f2:b6d9)`, tell apart two cameras with the same name. To see which is which, open
-the kiosk's [staff menu](staff-menu.md), then **Test the hardware** and **Show the
+the kiosk's [staff menu](staff-menu.md), then **Tests** and **Show the
 camera**, and press each name. From the dashboard, pick one, save, then press **View
 camera** on the kiosk's **Camera** page. If you were already viewing, stop for ten
 seconds first.

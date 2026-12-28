@@ -546,6 +546,18 @@ RSpec.describe Kiosk::LocalServer do
     expect(wanted).to include "cameras"
     expect(wanted.reject { |id| pages.include?(%(id="#{id}")) }).to eq []
   end
+
+  it "offers settings and the terminal in the staff menu only to those who may use them" do
+    kiosk = instance_double(Kiosk::Controller, state: { "name" => "<Desk>" }, staff_name: "Jo", terminal_allowed?: true, connected?: true)
+    page = described_class.new(kiosk).send(:render, "staff")
+    expect(page).to include("/staff.css", "<h1>&lt;Desk&gt;</h1>", "Opened by Jo", 'data-show="settings"', "data-terminal")
+
+    allow(kiosk).to receive_messages(staff_name: nil, terminal_allowed?: false)
+    page = described_class.new(kiosk).send(:render, "staff")
+    expect(page).to include('data-show="wifi"')
+    expect(page).not_to include('data-show="settings"')
+    expect(page).not_to include("data-terminal")
+  end
 end
 
 RSpec.describe Kiosk::System, "joining Wi-Fi" do

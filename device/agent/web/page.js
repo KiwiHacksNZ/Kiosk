@@ -24,15 +24,35 @@ $("#enroll")?.addEventListener("submit", async (event) => {
 
 let network;
 const staff = (request, body) => post(`/api/staff/${request}`, body);
-const show = (id) => document.querySelectorAll("section, #join").forEach((panel) => { panel.hidden = panel.id !== id; });
+const show = (id) => {
+  document.querySelectorAll(".page").forEach((page) => { page.hidden = page.id !== id; });
+  document.querySelectorAll("nav [data-show]").forEach((button) => {
+    if (button.dataset.show === (id === "join" ? "wifi" : id)) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  scrollTo(0, 0);
+};
+// The sidebar slides in on a small screen.
+const drawer = (open) => {
+  $(".shell").classList.toggle("drawer-open", open);
+  $("#open-drawer").setAttribute("aria-expanded", open);
+  if (open) $(".nav [aria-current]").focus();
+};
+const confirmed = (message, label) => new Promise((done) => {
+  const sheet = $("#confirm");
+  $("#confirm-message").textContent = message;
+  sheet.querySelector("[value=yes]").textContent = label;
+  sheet.returnValue = "";
+  sheet.onclose = () => done(sheet.returnValue === "yes");
+  sheet.showModal();
+});
 
 const scan = async () => {
   complain($("#wifi"), "Looking for networks…");
   const { networks, error } = await staff("networks");
   complain($("#wifi"), error || (networks.length ? "" : "No Wi-Fi networks found."));
   $(".networks").replaceChildren(...(networks || []).map((found) => {
-    const button = document.createElement("button");
-    button.append(found.ssid);
+    const button = make("button", { className: "button" }, found.ssid);
     const note = document.createElement("span");
     note.textContent = found.connected ? "Connected" : `${found.signal}%`;
     button.append(note);
@@ -72,7 +92,7 @@ const make = (tag, properties = {}, ...children) => {
 // Each gives back the part people use, and a way to read it.
 const controls = {
   boolean(entry, save) {
-    const button = make("button", { type: "button" });
+    const button = make("button", { type: "button", className: "button" });
     const draw = (on) => { button.textContent = on ? "On" : "Off"; button.setAttribute("aria-pressed", on); };
     draw(entry.value);
     button.onclick = async () => {
@@ -90,15 +110,15 @@ const controls = {
     if (!entry.options.length) return [make("span", { textContent: "None found" })];
     const boxes = entry.options.map(([value]) => make("input", { type: "checkbox", value, checked: entry.value.includes(value) }));
     boxes.forEach((box) => { box.onchange = () => save(boxes.filter((other) => other.checked).map((other) => other.value)); });
-    return boxes.map((box, index) => make("label", { className: "check" }, box, entry.options[index][1]));
+    return [make("div", { className: "checks" }, ...boxes.map((box, index) => make("label", {}, box, entry.options[index][1])))];
   },
   typed(entry, save) {
     const list = Array.isArray(entry.value), number = entry.type === "integer";
     const input = make(list ? "textarea" : "input", { value: list ? entry.value.join("\n") : entry.value, autocomplete: "off", spellcheck: false });
     if (number) Object.assign(input, { type: "number", min: entry.min, max: entry.max });
-    const button = make("button", { type: "button", textContent: "Save" });
+    const button = make("button", { type: "button", className: "button", textContent: "Save" });
     button.onclick = () => save(number ? input.valueAsNumber : input.value);
-    return [input, entry.unit || "", button];
+    return number ? [make("span", { className: "with-unit" }, input, entry.unit || "", button)] : [input, button];
   },
 };
 const CONTROL = { boolean: "boolean", choice: "select", camera: "select", screen: "select", cameras: "checks", links: "checks" };
@@ -112,25 +132,23 @@ const settingRow = (entry) => {
     note.textContent = error || "Saved.";
     return !error;
   };
-  const control = make("div", { className: "control" }, ...controls[CONTROL[entry.type] || "typed"](entry, save));
+  const control = make("div", { className: "setting-control" }, ...controls[CONTROL[entry.type] || "typed"](entry, save));
   control.setAttribute("role", "group");
   control.setAttribute("aria-label", entry.label);
   control.querySelectorAll("button, select, textarea, input:not([type=checkbox])").forEach((part) => {
     part.setAttribute("aria-label", part.textContent === "Save" ? `Save ${entry.label}` : entry.label);
   });
-  return make("div", { className: "setting" }, make("strong", { textContent: entry.label }), control, make("p", { textContent: entry.help || "" }), note);
+  control.append(note);
+  return make("div", { className: "setting" },
+    make("div", {}, make("span", { className: "label", textContent: entry.label }), make("p", { className: "hint", textContent: entry.help || "" })), control);
 };
 const readSettings = async () => {
   complain($("#settings"));
   const { settings, error } = await staff("settings");
   if (error || !settings.length) return complain($("#settings"), error || "None yet. They come from the dashboard once it has been reached.");
-  const wasOpen = [...document.querySelectorAll("#sections [open]")].map((section) => section.dataset.name);
-  $("#sections").replaceChildren(...[...new Set(settings.map((entry) => entry.section))].map((name) => {
-    const section = make("details", { open: wasOpen.includes(name) }, make("summary", { textContent: name }),
-      ...settings.filter((entry) => entry.section === name).map(settingRow));
-    section.dataset.name = name;
-    return section;
-  }));
+  $("#sections").replaceChildren(...[...new Set(settings.map((entry) => entry.section))].map((name) =>
+    make("section", { className: "card" }, make("h2", { textContent: name }),
+      make("div", {}, ...settings.filter((entry) => entry.section === name).map(settingRow)))));
 };
 
 const time = (minutes) => `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
@@ -144,31 +162,33 @@ const battery = (found) => {
 };
 
 const names = (inputs, kind) => inputs.filter((input) => input.kind === kind).map((input) => input.name).join(", ") || "None found";
+const MODES = { active: ["Online", "success"], paused: ["Paused", "info"], locked: ["Locked", "warning"], panic: ["Shut down", "danger"] };
+const fill = (list, rows) => list.replaceChildren(...Object.entries(rows).flatMap(([label, value]) =>
+  [make("dt", { textContent: label }), make("dd", { textContent: value })]));
 const refresh = async () => {
   const found = await staff("status");
   if (found.error) return;
-  const rows = {
+  const [label, tone] = (found.connected && MODES[found.mode]) || ["Offline", ""];
+  Object.assign($("#connection"), { textContent: label, className: `badge ${tone}` });
+  fill($("#device"), {
     Dashboard: found.connected ? "Connected" : "Not connected",
     Address: found.address || "No network",
     "Wi-Fi": found.wifi ? `${found.wifi} (${found.signal}%)` : "Not in use",
-    Touchscreen: names(found.inputs, "touch"),
-    Keyboard: names(found.inputs, "keyboard"),
-    Trackpad: names(found.inputs, "pointer"),
-    Camera: found.cameras.join(", ") || "None found",
-    "Blocked USB": found.blocked_usb.join(", ") || "None",
     Battery: battery(found),
     Temperature: found.temperature == null ? "Unknown" : `${found.temperature} °C`,
     "Running for": time(Math.floor(found.uptime / 60)),
     Software: found.version,
     Browser: found.browser,
-  };
-  $("#status").replaceChildren(...Object.entries(rows).flatMap(([label, value]) => {
-    const term = document.createElement("dt"), detail = document.createElement("dd");
-    term.textContent = label;
-    detail.textContent = value;
-    return [term, detail];
-  }));
-  $("#log").textContent = found.log.join("\n") || "Nothing yet.";
+  });
+  fill($("#hardware"), {
+    Touchscreen: names(found.inputs, "touch"),
+    Keyboard: names(found.inputs, "keyboard"),
+    Trackpad: names(found.inputs, "pointer"),
+    Camera: found.cameras.join(", ") || "None found",
+    "Blocked USB": found.blocked_usb.join(", ") || "None",
+  });
+  const log = found.log.join("\n") || "Nothing yet.";
+  if ($("#log").textContent !== log) $("#log").textContent = log; // Or it would jump back to the top.
 };
 
 const tests = {
@@ -232,24 +252,27 @@ const showCamera = async (id) => {
   if (showing !== press) return;
   $("#heard").textContent = message;
   $("#cameras").replaceChildren(...(found.length > 1 ? found : []).map((device, index) => {
-    const button = document.createElement("button");
-    button.textContent = device.label || `Camera ${index + 1}`;
+    const button = make("button", { className: "button", textContent: device.label || `Camera ${index + 1}` });
     button.setAttribute("aria-pressed", device.deviceId === id);
     button.onclick = () => showCamera(device.deviceId);
     return button;
   }));
 };
 
-if ($("#menu")) {
-  const open = { wifi: scan, levels: readLevels, settings: readSettings, details: refresh, tests: () => { $("#heard").textContent = ""; $("#cameras").replaceChildren(); tests.touch(); } };
+if ($("#overview")) {
+  const open = { overview: () => { readLevels(); refresh(); }, wifi: scan, settings: readSettings, tests: () => { $("#heard").textContent = ""; $("#cameras").replaceChildren(); tests.touch(); } };
   document.querySelectorAll("[data-show]").forEach((button) => {
-    button.onclick = () => { stopCamera(); show(button.dataset.show); open[button.dataset.show]?.(); };
+    button.onclick = () => { stopCamera(); drawer(false); show(button.dataset.show); open[button.dataset.show](); };
   });
+  $("#open-drawer").onclick = () => drawer(true);
+  $(".scrim").onclick = $(".drawer-close").onclick = () => { drawer(false); $("#open-drawer").focus(); };
+  show("overview");
+  open.overview();
   // What the battery is doing changes from one moment to the next.
-  setInterval(() => { if (!$("#details").hidden) refresh(); }, 5000);
+  setInterval(() => { if (!$("#overview").hidden) refresh(); }, 5000);
   document.querySelector("[data-terminal]")?.addEventListener("click", async () => {
     const { error } = await staff("terminal");
-    complain($("#menu"), error);
+    complain($("#actions"), error);
   });
   document.querySelectorAll("#levels input").forEach((slider) => {
     slider.oninput = () => showLevel(slider);
@@ -261,16 +284,7 @@ if ($("#menu")) {
   });
   document.querySelectorAll("[data-test]").forEach((button) => { button.onclick = tests[button.dataset.test]; });
   document.querySelectorAll("[data-do]").forEach((button) => {
-    button.onclick = () => {
-      // Pressed twice: these are next to things people press often.
-      if (!button.dataset.sure) {
-        const label = button.textContent;
-        button.dataset.sure = "yes";
-        button.textContent = "Press again to confirm";
-        return setTimeout(() => { button.textContent = label; delete button.dataset.sure; }, 4000);
-      }
-      staff(button.dataset.do);
-    };
+    button.onclick = async () => { if (await confirmed(button.dataset.confirm, button.textContent)) staff(button.dataset.do); };
   });
   document.querySelectorAll("[data-home]").forEach((button) => { button.onclick = () => post("/api/home"); });
   $("#join").addEventListener("submit", async (event) => {

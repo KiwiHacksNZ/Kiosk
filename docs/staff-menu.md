@@ -1,6 +1,8 @@
 # The staff menu
 
-A page on the kiosk itself for when something needs fixing in person:
+A page on the kiosk itself for when something needs fixing in person. It looks and works
+like the dashboard, with **Overview**, **Wi-Fi**, **Settings** and **Tests** down the side,
+or along the bottom of a small or upright screen:
 
 - Connection, version, address, Wi-Fi, temperature and recent messages
 - Battery: how full it is, the watts it is using or charging at, and about how long is
@@ -12,7 +14,7 @@ A page on the kiosk itself for when something needs fixing in person:
 - Testing the touchscreen, trackpad, speakers and cameras. With more than one camera,
   **Show the camera** gives a button for each. Cameras turned off in the settings are
   not listed
-- **Settings and hardware**: every setting the dashboard has, including switching off the
+- **Settings**: every setting the dashboard has, including switching off the
   touchscreen, keyboard, trackpad, cameras, microphone and speakers, and turning the
   picture or the camera. See [Changing settings](#changing-settings)
 - **Terminal**, only with a USB key. See [The terminal](#the-terminal)

@@ -1,65 +1,133 @@
+<%
+  # The dashboard's outline icons (Heroicons, MIT).
+  icons = {
+    menu: "M4 6h16M4 12h16M4 18h16",
+    close: "M6 18L18 6M6 6l12 12",
+    overview: "M9.75 17h4.5m-6.75 4h9a2 2 0 002-2V5a2 2 0 00-2-2h-9a2 2 0 00-2 2v14a2 2 0 002 2z",
+    wifi: "M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0",
+    settings: "M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4",
+    tests: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
+  }
+  icon = ->(name) { %(<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="#{icons.fetch(name)}"/></svg>) }
+  pages = { overview: "Overview", wifi: "Wi-Fi", settings: ("Settings" if kiosk.staff_name), tests: "Tests" }.compact
+  title = h(kiosk.state["name"] || "Kiosk")
+-%>
 <body>
-<section class="panel" id="menu">
-  <h1><%= h(kiosk.state["name"] || "Kiosk") %></h1>
-  <p>Dashboard: <strong><%= kiosk.connected? ? "connected" : "not connected" %></strong><% if kiosk.staff_name %><br>Opened by <%= h(kiosk.staff_name) %><% end %></p>
-  <div class="choices">
-    <button data-show="wifi">Wi-Fi</button>
-    <button data-show="levels">Brightness and volume</button>
+<div class="shell">
+  <header class="topbar">
+    <button class="icon-button" id="open-drawer" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"><%= icon.(:menu) %></button>
+    <span class="brand"><img src="/mascot.png" alt=""> Staff menu</span>
+    <button class="button primary" data-home>Done</button>
+  </header>
+  <div class="scrim"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="bar">
+      <span class="brand"><img src="/mascot.png" alt=""> Staff menu</span>
+      <button class="icon-button drawer-close" aria-label="Close menu"><%= icon.(:close) %></button>
+    </div>
+    <nav class="nav" aria-label="Main">
+<% pages.each do |page, label| -%>
+      <button data-show="<%= page %>"><%= icon.(page) %><span><%= label %></span></button>
+<% end -%>
+    </nav>
+    <div class="account">
 <% if kiosk.staff_name -%>
-    <button data-show="settings">Settings and hardware</button>
+      <span class="muted">Opened by <%= h(kiosk.staff_name) %></span>
 <% end -%>
-    <button data-show="details">Details</button>
-    <button data-show="tests">Test the hardware</button>
+      <button class="button primary" data-home>Done</button>
+    </div>
+  </aside>
+  <main>
+    <div class="page" id="overview">
+      <div class="page-header">
+        <div>
+          <h1><%= title %></h1>
+          <p><span class="badge" id="connection"><%= kiosk.connected? ? "Online" : "Offline" %></span></p>
+        </div>
+      </div>
+      <div class="columns">
+        <div class="stack">
+          <section class="card" id="levels">
+            <h2>Brightness and volume</h2>
+            <label class="level">Brightness <output></output><input type="range" name="brightness" min="5" max="100" step="5"></label>
+            <label class="level">Volume <output></output><input type="range" name="volume" min="0" max="100" step="5"></label>
+            <p class="error" role="alert"></p>
+            <div class="actions"><button class="button" data-test="sound">Play a sound</button></div>
+          </section>
+          <section class="card" id="actions">
+            <h2>Actions</h2>
+            <div class="actions">
 <% if kiosk.terminal_allowed? -%>
-    <button data-terminal>Terminal</button>
+              <button class="button" data-terminal>Terminal</button>
 <% end -%>
-    <button data-do="restart_browser">Restart browser</button>
-    <button data-do="reboot">Restart device</button>
-    <button data-do="poweroff">Power off</button>
-  </div>
-  <p class="error" role="alert"></p>
-  <button class="primary" data-home>Done</button>
-</section>
-<section class="panel wide" id="settings" hidden>
-  <h1>Settings and hardware</h1>
-  <p>For this kiosk only. What you change becomes its own setting on the dashboard too. The touchscreen, keyboard and trackpad stay on until this menu closes, and some changes restart the browser.</p>
-  <p class="error" role="alert"></p>
-  <div id="sections"></div>
-  <div class="actions"><button data-show="menu">Back</button></div>
-</section>
-<section class="panel" id="wifi" hidden>
-  <h1>Wi-Fi</h1>
-  <p class="error" role="alert"></p>
-  <div class="networks" aria-label="Wi-Fi networks"></div>
-  <div class="actions"><button data-show="wifi">Look again</button><button data-show="menu">Back</button></div>
-</section>
-<section class="panel" id="levels" hidden>
-  <h1>Brightness and volume</h1>
-  <label>Brightness <output></output><input type="range" name="brightness" min="5" max="100" step="5"></label>
-  <label>Volume <output></output><input type="range" name="volume" min="0" max="100" step="5"></label>
-  <p class="error" role="alert"></p>
-  <div class="actions"><button data-test="sound">Play a sound</button><button data-show="menu">Back</button></div>
-</section>
-<form class="panel" id="join" hidden>
-  <h1>Join <span></span></h1>
-  <input name="password" type="text" aria-label="Wi-Fi password" placeholder="Password" autocomplete="off" autocapitalize="off">
-  <p class="error" role="alert"></p>
-  <div class="actions"><button class="primary">Join</button><button type="button" data-show="wifi">Back</button></div>
-</form>
-<section class="panel wide" id="details" hidden>
-  <h1>Details</h1>
-  <dl id="status"></dl>
-  <pre id="log" aria-label="Recent messages"></pre>
-  <div class="actions"><button data-show="details">Refresh</button><button data-show="menu">Back</button></div>
-</section>
-<section class="panel wide" id="tests" hidden>
-  <h1>Test the hardware</h1>
-  <p>Draw in the box with a finger or the trackpad.</p>
-  <canvas></canvas>
-  <video autoplay muted playsinline hidden></video>
-  <p id="heard" role="status"></p>
-  <div class="actions" id="cameras" role="group" aria-label="Cameras"></div>
-  <div class="actions"><button data-test="sound">Play a sound</button><button data-test="camera">Show the camera</button><button data-show="menu">Back</button></div>
-</section>
+              <button class="button" data-do="restart_browser" data-confirm="Restart the browser? This menu closes for a moment.">Restart browser</button>
+              <button class="button" data-do="reboot" data-confirm="Restart this device?">Restart device</button>
+              <button class="button danger" data-do="poweroff" data-confirm="Power off this device? Someone will have to press its power button to turn it back on.">Power off</button>
+            </div>
+            <p class="error" role="alert"></p>
+          </section>
+          <section class="card">
+            <h2>Recent messages</h2>
+            <pre id="log"></pre>
+          </section>
+        </div>
+        <div class="stack">
+          <section class="card"><h2>Device</h2><dl class="pairs" id="device"></dl></section>
+          <section class="card"><h2>Hardware</h2><dl class="pairs" id="hardware"></dl></section>
+        </div>
+      </div>
+    </div>
+
+    <div class="page narrow" id="wifi" hidden>
+      <div class="page-header"><h1>Wi-Fi</h1><button class="button" data-show="wifi">Look again</button></div>
+      <section class="card">
+        <p class="error" role="alert"></p>
+        <div class="networks" role="group" aria-label="Wi-Fi networks"></div>
+      </section>
+    </div>
+
+    <form class="page narrow" id="join" hidden>
+      <div class="page-header"><h1>Join <span></span></h1></div>
+      <section class="card">
+        <input name="password" type="text" aria-label="Wi-Fi password" placeholder="Password" autocomplete="off" autocapitalize="off">
+        <p class="error" role="alert"></p>
+        <div class="actions"><button class="button primary">Join</button><button type="button" class="button" data-show="wifi">Back</button></div>
+      </section>
+    </form>
+
+    <div class="page" id="settings" hidden>
+      <div class="page-header">
+        <div>
+          <h1>Settings</h1>
+          <p>For this kiosk only. What you change becomes its own setting on the dashboard too. The touchscreen, keyboard and trackpad stay on until this menu closes, and some changes restart the browser.</p>
+        </div>
+      </div>
+      <p class="error" role="alert"></p>
+      <div class="stack" id="sections"></div>
+    </div>
+
+    <div class="page" id="tests" hidden>
+      <div class="page-header"><div><h1>Test the hardware</h1><p>Draw in the box with a finger or the trackpad.</p></div></div>
+      <section class="card">
+        <canvas></canvas>
+        <video autoplay muted playsinline hidden></video>
+        <p id="heard" role="status"></p>
+        <div class="actions" id="cameras" role="group" aria-label="Cameras"></div>
+        <div class="actions"><button class="button" data-test="sound">Play a sound</button><button class="button" data-test="camera">Show the camera</button></div>
+      </section>
+    </div>
+  </main>
+  <nav class="tabbar" aria-label="Shortcuts">
+<% pages.each do |page, label| -%>
+    <button data-show="<%= page %>"><%= icon.(page) %><span><%= label %></span></button>
+<% end -%>
+  </nav>
+</div>
+<dialog class="sheet" id="confirm" aria-labelledby="confirm-message">
+  <form method="dialog">
+    <p id="confirm-message"></p>
+    <div class="actions"><button class="button" value="no">Cancel</button><button class="button primary" value="yes"></button></div>
+  </form>
+</dialog>
 <script src="/page.js"></script>
 </body>
