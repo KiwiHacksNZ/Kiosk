@@ -1,10 +1,15 @@
 # frozen_string_literal: true
 
 require "open3"
+require "rbconfig"
 require "tmpdir"
 
 RSpec.describe "Starting up" do
   agent = File.expand_path("../agent", __dir__)
+  # As a kiosk runs them: without gems, or what Bundler sets up for these specs.
+  # Whichever Ruby this is, because the system's may be missing or another version.
+  clean = { "RUBYOPT" => nil, "RUBYLIB" => nil }
+  ruby = [ RbConfig.ruby, "--disable=gems" ]
 
   # Just enough of a driver: a header, two sections and the table that lists them.
   def driver(*names)
@@ -15,7 +20,7 @@ RSpec.describe "Starting up" do
     header + text + sections.join
   end
 
-  define_method(:quicken) { |data| Open3.capture3("#{agent}/bin/kiosk-quick-driver", stdin_data: data, binmode: true) }
+  define_method(:quicken) { |data| Open3.capture3(clean, *ruby, "#{agent}/bin/kiosk-quick-driver", stdin_data: data, binmode: true) }
 
   it "empties only the list of places to trace, and takes the signature off" do
     plain = driver(".text", "__mcount_loc", ".rela__mcount_loc")
@@ -37,7 +42,7 @@ RSpec.describe "Starting up" do
 
   it "saves the picture decoded for the kernel's first program" do
     Dir.mktmpdir do |folder|
-      system("#{agent}/bin/kiosk-splash", "--export", folder, exception: true)
+      system(clean, *ruby, "#{agent}/bin/kiosk-splash", "--export", folder, exception: true)
       width, height = File.read("#{folder}/booting.size").split.map(&:to_i)
       picture = File.binread("#{folder}/booting.raw")
       expect(picture.bytesize).to eq width * height * 4
