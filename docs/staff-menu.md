@@ -14,7 +14,7 @@ A page on the kiosk itself for when something needs fixing in person:
   not listed
 - **Settings and hardware**: every setting the dashboard has, including switching off the
   touchscreen, keyboard, trackpad, cameras, microphone and speakers, and turning the
-  picture. See [Changing settings](#changing-settings)
+  picture or the camera. See [Changing settings](#changing-settings)
 - **Terminal**, only with a USB key. See [The terminal](#the-terminal)
 - Restarting the browser, restarting the device, powering off
 
@@ -64,8 +64,8 @@ menu, so press it when somebody is there.
 
 What you change becomes that kiosk's own setting on the dashboard, as if set there.
 
-- Switches, numbers, cameras and turning the picture work with or without a network. The
-  dashboard hears of them once it can be reached.
+- Switches, numbers, cameras and turning the picture or the camera work with or without
+  a network. The dashboard hears of them once it can be reached.
 - Addresses, the launcher, blocked shortcuts and screens are checked by the dashboard, so
   they need a connection.
 - The touchscreen, keyboard and trackpad stay on until the menu closes, so you cannot

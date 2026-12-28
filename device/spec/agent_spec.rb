@@ -521,6 +521,24 @@ RSpec.describe Kiosk::Browser, "embedded pages" do
   end
 end
 
+RSpec.describe Kiosk::Browser, "turning the camera" do
+  let(:browser) { described_class.new }
+
+  before { allow(browser).to receive_messages(ready?: true, install_tools: true, reload: true) }
+
+  it "gives pages the script only when there is something to turn" do
+    browser.configure_page({}, camera_turn: "0")
+    expect(browser.send(:turn_camera)).to be_nil
+    browser.configure_page({}, camera_turn: "180")
+    expect(browser.send(:turn_camera)).to end_with '("180")'
+  end
+
+  it "reloads the page when it changes, and not otherwise" do
+    2.times { browser.configure_page({}, camera_turn: "mirror") }
+    expect(browser).to have_received(:reload).once
+  end
+end
+
 RSpec.describe Kiosk::LocalServer do
   it "has a place on its pages for everything their script looks up by name" do
     pages = Dir["#{described_class::WEB}/*.html.erb"].map { |page| File.read(page) }.join

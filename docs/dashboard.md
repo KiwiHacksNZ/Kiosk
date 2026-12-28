@@ -121,7 +121,8 @@ different from another.
   about one picture a second until you stop or leave the page. Never saved. The kiosk shows a notice on its own screen the whole time, and each viewing
   is in the activity log. Turn it off under Settings > Monitoring.
   A website can use the same camera at the same time. With more than one camera, choose
-  which under [Settings](settings.md#choosing-a-camera).
+  which under [Settings](settings.md#choosing-a-camera). If the picture is upside down or
+  sideways, [turn the camera](settings.md#turning-the-camera).
 
 Previews show whatever is on screen, which can include what somebody is typing. Turn
 them off for kiosks where that matters.

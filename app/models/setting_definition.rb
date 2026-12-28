@@ -97,6 +97,10 @@ class SettingDefinition
   define :camera_enabled, :boolean, true, "devices", "Camera"
   define :camera_name, :camera, "", "devices", "Which camera",
     "For kiosks with more than one. Websites, live viewing and the staff menu's test use it. A kiosk without the chosen camera uses its first one."
+  # Counted the same way as `rotation`.
+  define :camera_rotation, :choice, "0", "devices", "Turn the camera",
+    "For a camera whose picture is upside down, sideways or back to front. Websites, live viewing and the staff menu's test all see it turned. Applies to every camera on the kiosk.",
+    choices: { "0" => "Normal", "180" => "Upside down", "270" => "Quarter turn clockwise", "90" => "Quarter turn anticlockwise", "mirror" => "Mirrored" }.freeze
   define :blocked_cameras, :cameras, [], "devices", "Cameras to turn off",
     "Nothing on the kiosk can use or see these, and they can't be viewed from here either."
   define :microphone_enabled, :boolean, true, "devices", "Microphone"

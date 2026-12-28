@@ -13,6 +13,7 @@ module Kiosk
     PROFILE = "/var/lib/kiosk-browser/profile"
     INJECTED = File.expand_path("../../web/injected.js", __dir__)
     CHOOSE_CAMERA = File.expand_path("../../web/choose_camera.js", __dir__)
+    TURN_CAMERA = File.expand_path("../../web/turn_camera.js", __dir__)
     FULLSCREEN = File.expand_path("../../web/fullscreen.js", __dir__)
     # Everything the page tools run in is kept apart from the page's own scripts.
     WORLD = "kiosk"
@@ -80,12 +81,13 @@ module Kiosk
     def reload = page("Page.reload", { ignoreCache: true })
 
     # Options for the tools drawn over the page, such as the on-screen keyboard,
-    # and the name of the camera that sites should get.
-    def configure_page(options, camera: "")
-      return if options == @page_options && camera == @wanted_camera
+    # the name of the camera that sites should get, and which way up.
+    def configure_page(options, camera: "", camera_turn: "0")
+      return if options == @page_options && camera == @wanted_camera && camera_turn == @camera_turn
 
       @page_options = options
       @wanted_camera = camera
+      @camera_turn = camera_turn
       install_tools && reload if ready?
     end
 
@@ -215,13 +217,17 @@ module Kiosk
     # These have to run in the page's own world: that is where sites ask for a
     # camera, or for the full screen.
     def add_page_scripts(session)
-      [ File.read(FULLSCREEN), choose_camera ].compact.map do |source|
+      [ File.read(FULLSCREEN), choose_camera, turn_camera ].compact.map do |source|
         @devtools.call("Page.addScriptToEvaluateOnNewDocument", { source: }, session:)["identifier"]
       end
     end
 
     def choose_camera
       "(#{File.read(CHOOSE_CAMERA)})(#{JSON.generate(@wanted_camera)})" unless @wanted_camera.to_s.empty?
+    end
+
+    def turn_camera
+      "(#{File.read(TURN_CAMERA)})(#{JSON.generate(@camera_turn)})" unless [ nil, "0" ].include?(@camera_turn)
     end
 
     # Takes away the picture that has hidden the browser since the display started.

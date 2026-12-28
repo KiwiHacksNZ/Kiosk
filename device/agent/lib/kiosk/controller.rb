@@ -279,7 +279,10 @@ module Kiosk
         # Also what ends the use of a camera that has just been turned off.
         cameras_changed = block_cameras
         @browser.restart if (policy_changed || cameras_changed) && @browser.ready?
-        Kiosk.attempt("Page tools") { @browser.configure_page({ onScreenKeyboard: settings["on_screen_keyboard"] == true }, camera: settings["camera_name"].to_s) }
+        Kiosk.attempt("Page tools") do
+          @browser.configure_page({ onScreenKeyboard: settings["on_screen_keyboard"] == true },
+            camera: settings["camera_name"].to_s, camera_turn: settings.fetch("camera_rotation", "0"))
+        end
         apply_hardware if settings != @applied&.fetch("settings", nil)
         @applied = state
       end

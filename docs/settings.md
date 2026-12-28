@@ -57,6 +57,7 @@ wake it.
 |---|---|---|
 | Camera | On | |
 | Which camera | the first one found | For kiosks with more than one. See [Choosing a camera](#choosing-a-camera) |
+| Turn the camera | Normal | Upside down, a quarter turn either way, or mirrored. See [Turning the camera](#turning-the-camera) |
 | Cameras to turn off | none | Nothing on the kiosk can use or see these. Others keep working |
 | Microphone | On | |
 | Speakers | On | |
@@ -90,6 +91,19 @@ seconds first.
 neither can any website, the live view or the staff menu. Changing it restarts the
 browser on the kiosk. If the camera you picked above is turned off, the kiosk uses the
 first one left.
+
+### Turning the camera
+
+**Turn the picture** turns only the display. If the camera then shows people upside down
+or sideways, set **Turn the camera** as well. **Mirrored** swaps left and right.
+
+- Websites, live viewing and the staff menu's camera test all get the turned picture.
+  Changing it reloads the page on the kiosk. If you were viewing the camera, stop for ten
+  seconds first.
+- It applies to every camera on the kiosk.
+- Many websites mirror your own picture themselves. **Mirrored** turns that back round,
+  and is also what others on a video call see.
+- Each picture is redrawn on the kiosk, which takes a little more processor time.
 
 ## Screens
 
