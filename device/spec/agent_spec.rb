@@ -347,6 +347,29 @@ RSpec.describe Kiosk::Controller do
   end
 end
 
+RSpec.describe Kiosk::System, ".battery" do
+  def battery(**files)
+    Dir.mktmpdir do |root|
+      FileUtils.mkdir_p("#{root}/BAT0")
+      { type: "Battery", capacity: 50, voltage_now: 10_000_000, **files }.each { |name, value| File.write("#{root}/BAT0/#{name}", "#{value}\n") }
+      described_class.battery(root)
+    end
+  end
+
+  it "works out watts and time from energy or from charge" do
+    expect(battery(status: "Discharging", power_now: 10_000_000, energy_now: 25_000_000, energy_full: 50_000_000))
+      .to eq(battery: 50, charging: false, battery_watts: 10.0, battery_minutes: 150)
+    expect(battery(status: "Charging", current_now: -2_000_000, charge_now: 1_000_000, charge_full: 4_000_000))
+      .to eq(battery: 50, charging: true, battery_watts: 20.0, battery_minutes: 90)
+  end
+
+  it "does not guess a time when nothing flows, or say what it does not know" do
+    expect(battery(status: "Full", power_now: 0, energy_now: 1, energy_full: 1)).to include(battery_watts: 0.0, battery_minutes: nil)
+    expect(battery(status: "Discharging")).to include(battery: 50, battery_watts: nil, battery_minutes: nil)
+    expect(described_class.battery("/nowhere")).to eq(battery: nil, charging: nil)
+  end
+end
+
 RSpec.describe Kiosk::Browser, "embedded pages" do
   it "get our scripts, and start even if that fails" do
     devtools = instance_double(Kiosk::DevTools)

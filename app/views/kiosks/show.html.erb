@@ -89,7 +89,7 @@
           <% { "Model" => hw["model"], "Processor" => hw["cpu"], "System" => hw["os"], "Kernel" => hw["kernel"],
                "Browser" => t["browser"], "Address" => t["ip"],
                "Wi-Fi" => t["wifi_ssid"] && "#{t['wifi_ssid']} (#{t['wifi_signal']}%)",
-               "Battery" => t["battery"] && "#{t['battery']}%#{', charging' if t['charging']}",
+               "Battery" => battery_details(t),
                "Temperature" => t["temperature"] && "#{t['temperature']} °C",
                "Memory used" => t["memory_used"] && "#{t['memory_used']}%", "Disk used" => t["disk_used"] && "#{t['disk_used']}%",
                "Running for" => t["uptime"] && distance_of_time_in_words(t["uptime"]) }.each do |label, value| %>

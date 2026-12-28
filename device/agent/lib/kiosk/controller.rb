@@ -143,7 +143,7 @@ module Kiosk
       telemetry = System.telemetry
       { connected: connected?, version: @version, browser: @browser.version, mode:,
         address: telemetry[:ip], wifi: telemetry[:wifi_ssid], signal: telemetry[:wifi_signal],
-        battery: telemetry[:battery], temperature: telemetry[:temperature], uptime: telemetry[:uptime],
+        **telemetry.slice(:battery, :battery_watts, :battery_minutes, :charging), temperature: telemetry[:temperature], uptime: telemetry[:uptime],
         inputs: @inputs.summary, blocked_usb: @inputs.blocked_usb, cameras: System.hardware[:cameras], log: RECENT.last(12) }
     end
 

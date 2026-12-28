@@ -124,19 +124,35 @@ module Kiosk
     # --- reporting ---------------------------------------------------------
 
     def telemetry
-      battery = Dir["/sys/class/power_supply/*"].find { |path| read("#{path}/type") == "Battery" && read("#{path}/scope") != "Device" }
       memory = File.read("/proc/meminfo").scan(/^(MemTotal|MemAvailable):\s+(\d+)/).to_h { |key, value| [ key, value.to_f ] }
       disk = Open3.capture2("df", "--output=pcent", "/").first[/(\d+)%/, 1]&.to_i
       temperature = Dir["/sys/class/thermal/thermal_zone*/temp"].filter_map { |path| read_number(path) }.max
       ssid, signal = wifi_status
       {
-        battery: battery && read_number("#{battery}/capacity"),
-        charging: battery && read("#{battery}/status") != "Discharging",
+        **battery,
         temperature: temperature && (temperature / 1000.0).round,
         uptime: File.read("/proc/uptime").to_f.round,
         memory_used: (100 * (1 - memory["MemAvailable"] / memory["MemTotal"])).round,
         disk_used: disk, wifi_ssid: ssid, wifi_signal: signal, ip: address
       }
+    end
+
+    # Batteries count either energy or charge. Everything here becomes watts and
+    # watt-hours. The time is a guess from what is being used this moment.
+    def battery(root = "/sys/class/power_supply")
+      path = Dir["#{root}/*"].find { |supply| read("#{supply}/type") == "Battery" && read("#{supply}/scope") != "Device" }
+      return { battery: nil, charging: nil } unless path
+
+      volts = read_number("#{path}/voltage_now").to_f / 1e6
+      measure = lambda do |energy, charge|
+        (value = read_number("#{path}/#{energy}")) ? value / 1e6 : read_number("#{path}/#{charge}")&.then { |amps| amps / 1e6 * volts }
+      end
+      watts = measure.call("power_now", "current_now")&.abs
+      left, full = measure.call("energy_now", "charge_now"), measure.call("energy_full", "charge_full")
+      status = read("#{path}/status")
+      to_go = { "Discharging" => left, "Charging" => left && full && full - left }[status]
+      { battery: read_number("#{path}/capacity"), charging: status != "Discharging", battery_watts: watts&.round(1),
+        battery_minutes: ((to_go / watts * 60).round if to_go&.positive? && watts.to_f > 0.1) }
     end
 
     def wifi_status

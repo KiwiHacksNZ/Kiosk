@@ -60,6 +60,16 @@ module ApplicationHelper
     tag.span("Battery #{level}%#{' (charging)' if telemetry['charging']}", class: ("low" if level <= 20 && !telemetry["charging"]))
   end
 
+  # What it draws from the battery, or puts into it, and how long that can go on.
+  def battery_details(telemetry)
+    level, watts, minutes, charging = telemetry.values_at("battery", "battery_watts", "battery_minutes", "charging")
+    return unless level
+
+    time = "#{minutes.to_i / 60} h #{minutes.to_i % 60} min" if minutes
+    [ "#{level}%", (charging ? "plugged in" : nil), (watts.to_f.positive? ? "#{charging ? 'charging at' : 'using'} #{watts} W" : nil),
+      (time && (charging ? "full in #{time}" : "#{time} left")) ].compact.join(", ")
+  end
+
   def opens(target)
     links = QuickLink.where(id: target.effective(:launcher_link_ids)).ordered.pluck(:name)
     return "Launcher: #{links.to_sentence}" if links.any?

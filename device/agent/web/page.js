@@ -62,11 +62,20 @@ const readLevels = async () => {
   });
 };
 
+const time = (minutes) => `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+const battery = (found) => {
+  if (found.battery == null) return "None";
+  const parts = [`${found.battery}%`];
+  if (found.charging) parts.push("plugged in");
+  if (found.battery_watts) parts.push(`${found.charging ? "charging at" : "using"} ${found.battery_watts} W`);
+  if (found.battery_minutes != null) parts.push(found.charging ? `full in ${time(found.battery_minutes)}` : `${time(found.battery_minutes)} left`);
+  return parts.join(", ");
+};
+
 const names = (inputs, kind) => inputs.filter((input) => input.kind === kind).map((input) => input.name).join(", ") || "None found";
 const refresh = async () => {
   const found = await staff("status");
   if (found.error) return;
-  const minutes = Math.floor(found.uptime / 60);
   const rows = {
     Dashboard: found.connected ? "Connected" : "Not connected",
     Address: found.address || "No network",
@@ -76,9 +85,9 @@ const refresh = async () => {
     Trackpad: names(found.inputs, "pointer"),
     Camera: found.cameras.join(", ") || "None found",
     "Blocked USB": found.blocked_usb.join(", ") || "None",
-    Battery: found.battery == null ? "None" : `${found.battery}%`,
+    Battery: battery(found),
     Temperature: found.temperature == null ? "Unknown" : `${found.temperature} °C`,
-    "Running for": `${Math.floor(minutes / 60)} h ${minutes % 60} min`,
+    "Running for": time(Math.floor(found.uptime / 60)),
     Software: found.version,
     Browser: found.browser,
   };
@@ -165,6 +174,8 @@ if ($("#menu")) {
   document.querySelectorAll("[data-show]").forEach((button) => {
     button.onclick = () => { stopCamera(); show(button.dataset.show); open[button.dataset.show]?.(); };
   });
+  // What the battery is doing changes from one moment to the next.
+  setInterval(() => { if (!$("#details").hidden) refresh(); }, 5000);
   document.querySelectorAll("#levels input").forEach((slider) => {
     slider.oninput = () => showLevel(slider);
     slider.onchange = async () => {

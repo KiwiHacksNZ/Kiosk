@@ -61,7 +61,7 @@ class DeviceChannel < ApplicationCable::Channel
     with_kiosk { |kiosk| kiosk.update!(shutdown_reason: data["reason"].to_s.first(20), connected_at: nil) }
   end
 
-  TELEMETRY = %w[battery charging temperature uptime memory_used disk_used wifi_ssid wifi_signal ip url title agent_version
+  TELEMETRY = %w[battery battery_watts battery_minutes charging temperature uptime memory_used disk_used wifi_ssid wifi_signal ip url title agent_version
     display_on idle_seconds browser staff_key].freeze
 
   private

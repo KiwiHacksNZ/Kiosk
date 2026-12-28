@@ -2,7 +2,9 @@
 
 A page on the kiosk itself for when something needs fixing in person:
 
-- Connection, version, address, Wi-Fi, battery, temperature and recent messages
+- Connection, version, address, Wi-Fi, temperature and recent messages
+- Battery: how full it is, the watts it is using or charging at, and about how long is
+  left. The time is worked out from what is being used at that moment, so it moves around
 - Joining a different Wi-Fi network, or the same one with a new password. If it does not
   work, the kiosk goes back to the network it had
 - Brightness and volume. Changes take effect at once, with or without a network, and
