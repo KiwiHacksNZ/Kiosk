@@ -30,6 +30,8 @@
         <textarea id="<%= id %>" name="<%= name %>[value]" rows="6" placeholder="Ctrl+W"><%= value.join("\n") %></textarea>
       <% when :camera %>
         <select id="<%= id %>" name="<%= name %>[value]"><%= options_for_select([ [ "First one found", "" ] ] + (target.cameras | [ value ].compact_blank), value) %></select>
+      <% when :choice %>
+        <select id="<%= id %>" name="<%= name %>[value]"><%= options_for_select(definition.choices.invert.to_a, value) %></select>
       <% when :cameras %>
         <div class="checks" id="<%= id %>">
           <input type="hidden" name="<%= name %>[value][]" value="">

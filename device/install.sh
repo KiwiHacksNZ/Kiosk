@@ -168,7 +168,7 @@ install_packages() {
       echo "Some system updates could not be installed."
   fi
   apt-get -o DPkg::Lock::Timeout=300 install -qy --no-install-recommends \
-    chromium chromium-sandbox cage xwayland ruby curl ca-certificates \
+    chromium chromium-sandbox cage wlr-randr xwayland ruby curl ca-certificates \
     pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth- \
     network-manager wpasupplicant iw nftables pciutils mokutil cpio initramfs-tools \
     libpam-systemd dbus-user-session libgl1-mesa-dri unattended-upgrades \

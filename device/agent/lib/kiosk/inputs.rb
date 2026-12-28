@@ -16,6 +16,9 @@ module Kiosk
     IGNORED = /Power Button|Sleep Button|Lid Switch|Video Bus|PC Speaker|PCBeep/i
     # While this exists, our udev rules keep pointing devices from the display.
     NO_POINTER = "/run/kiosk-no-pointer"
+    # The same turn as the picture has, for the display to apply to each touch.
+    TOUCH_ROTATION = "/run/kiosk-touch-rotation"
+    TOUCH_MATRICES = { "90" => "0 -1 1 1 0 0", "180" => "-1 0 1 0 -1 1", "270" => "0 1 0 -1 0 1" }.freeze
     # Bytes in a kernel input_event on a 64-bit system.
     EVENT_SIZE = 24
 
@@ -42,6 +45,16 @@ module Kiosk
       @lock.synchronize { @enabled = { touch:, keyboard:, pointer: } }
       scan
       Kiosk.attempt("Changing the cursor") { hide_cursor(!pointer) }
+    end
+
+    # Which way up touches are, to match System.rotate.
+    def rotate(degrees)
+      matrix = TOUCH_MATRICES[degrees]
+      wanted = matrix && "LIBINPUT_CALIBRATION_MATRIX=\"#{matrix}\"\n"
+      return if wanted == (File.read(TOUCH_ROTATION) if File.exist?(TOUCH_ROTATION))
+
+      wanted ? File.write(TOUCH_ROTATION, wanted) : FileUtils.rm_f(TOUCH_ROTATION)
+      announce(:touch)
     end
 
     def allow_usb(allowed) = @usb.allow(allowed)
@@ -121,19 +134,23 @@ module Kiosk
     private
 
     # A device that is switched off is still there as far as the display knows, and
-    # it would leave a cursor on the screen. Announcing the devices again makes it
-    # look at them afresh, through our rules.
+    # it would leave a cursor on the screen.
     def hide_cursor(hidden)
       return if File.exist?(NO_POINTER) == hidden
 
       hidden ? FileUtils.touch(NO_POINTER) : FileUtils.rm_f(NO_POINTER)
-      paths = @lock.synchronize { @devices.values.select { |device| device.kind == :pointer } }.map { |device| "/sys/class/input/#{File.basename(device.node)}" }
+      @cursor_changed = true if announce(:pointer)
+    end
+
+    # Makes the display look at these devices afresh, through our udev rules.
+    def announce(kind)
+      paths = @lock.synchronize { @devices.values.select { |device| device.kind == kind } }.map { |device| "/sys/class/input/#{File.basename(device.node)}" }
       return if paths.empty?
 
       %w[remove add].each { |action| system("udevadm", "trigger", "--settle", "--action=#{action}", *paths) }
       # The switch belongs to the device, but make sure of it.
       scan
-      @cursor_changed = true
+      true
     end
 
     def refresh

@@ -5,7 +5,7 @@
 # all generated from this list, so adding a setting here adds it everywhere on
 # the dashboard; the device agent then has to act on it.
 class SettingDefinition
-  Definition = Struct.new(:key, :type, :default, :section, :label, :help, :range, :unit, keyword_init: true) do
+  Definition = Struct.new(:key, :type, :default, :section, :label, :help, :range, :unit, :choices, keyword_init: true) do
     # Turns form input into the value to store. Raises ArgumentError with a
     # message fit to show the person who typed it.
     def cast(value)
@@ -42,6 +42,10 @@ class SettingDefinition
         raise ArgumentError, "#{label}: too many" if names.size > 50 || names.any? { |name| name.length > 200 }
 
         names
+      when :choice
+        raise ArgumentError, "#{label} can't be that" unless choices.key?(value.to_s)
+
+        value.to_s
       when :links
         QuickLink.where(id: Array(value).reject(&:blank?)).order(:position, :name).ids
       when :screen
@@ -50,8 +54,8 @@ class SettingDefinition
     end
   end
 
-  def self.define(key, type, default, section, label, help = nil, range: nil, unit: nil)
-    ALL[key.to_s] = Definition.new(key: key.to_s, type:, default:, section:, label:, help:, range:, unit:)
+  def self.define(key, type, default, section, label, help = nil, range: nil, unit: nil, choices: nil)
+    ALL[key.to_s] = Definition.new(key: key.to_s, type:, default:, section:, label:, help:, range:, unit:, choices:)
   end
 
   ALL = {}
@@ -101,6 +105,10 @@ class SettingDefinition
     "Allowed sites can use the camera, microphone, location and notifications without asking."
   define :volume, :integer, 70, "devices", "Volume", nil, range: 0..100, unit: "%"
   define :brightness, :integer, 80, "devices", "Brightness", nil, range: 5..100, unit: "%"
+  # How far the display turns the picture, anticlockwise.
+  define :rotation, :choice, "0", "devices", "Turn the picture",
+    "For a device that is mounted upside down or on its side, or folded over. Touch turns with it.",
+    choices: { "0" => "Normal", "180" => "Upside down", "270" => "Quarter turn clockwise", "90" => "Quarter turn anticlockwise" }.freeze
   define :power_saving, :boolean, true, "devices", "Low power mode"
 
   define :pause_screen_id, :screen, nil, "screens", "When paused"

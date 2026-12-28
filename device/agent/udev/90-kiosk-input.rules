@@ -6,3 +6,6 @@ SUBSYSTEM=="input", KERNEL=="event*", DEVPATH!="/devices/virtual/input/*", ENV{I
 SUBSYSTEM=="input", KERNEL=="event*", TEST=="/run/kiosk-no-pointer", ENV{ID_INPUT_TOUCHSCREEN}!="1", ENV{ID_INPUT_TABLET}!="1", ENV{ID_INPUT_TOUCHPAD}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
 SUBSYSTEM=="input", KERNEL=="event*", TEST=="/run/kiosk-no-pointer", ENV{ID_INPUT_TOUCHSCREEN}!="1", ENV{ID_INPUT_TABLET}!="1", ENV{ID_INPUT_MOUSE}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
 SUBSYSTEM=="input", KERNEL=="event*", TEST=="/run/kiosk-no-pointer", ENV{ID_INPUT_TOUCHSCREEN}!="1", ENV{ID_INPUT_TABLET}!="1", ENV{ID_INPUT_POINTINGSTICK}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+# When the picture is turned, touches are turned with it. See Inputs#rotate.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", TEST=="/run/kiosk-touch-rotation", IMPORT{file}="/run/kiosk-touch-rotation"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TABLET}=="1", TEST=="/run/kiosk-touch-rotation", IMPORT{file}="/run/kiosk-touch-rotation"

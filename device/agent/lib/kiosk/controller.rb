@@ -51,7 +51,10 @@ module Kiosk
       @display_on = true
       @inputs.on_change = method(:report_hardware)
       @browser.on_unreachable = method(:unreachable)
-      @browser.on_restarted = -> { @needs_showing = true }
+      @browser.on_restarted = lambda do
+        @turned = nil
+        @needs_showing = true
+      end
     end
 
     def run
@@ -355,6 +358,7 @@ module Kiosk
         # One may have been plugged in since.
         @browser.restart if block_cameras && attached
         settle
+        turn_display if attached
         @browser.forget_past if attached
         @browser.repaint if attached && @inputs.cursor_changed?
         apply_sound if @sound_pending && attached
@@ -377,6 +381,18 @@ module Kiosk
       Kiosk.log "The browser has not answered for #{STUCK_AFTER} seconds. Restarting it."
       @attached_at = now
       @browser.restart
+    end
+
+    # Tried again if it fails, because the display may still be starting.
+    def turn_display
+      wanted = settings.fetch("rotation", "0")
+      return if wanted == @turned || now - (@turn_tried_at || 0) < 3
+
+      @turn_tried_at = now
+      return unless System.rotate(wanted)
+
+      @inputs.rotate(wanted)
+      @turned = wanted
     end
 
     # Sound comes up with the kiosk user's session, a little after boot.

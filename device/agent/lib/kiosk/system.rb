@@ -28,6 +28,21 @@ module Kiosk
 
     def backlights = Dir["/sys/class/backlight/*"]
 
+    # Turns the picture on every screen. The display forgets this when it restarts.
+    # Returns whether it worked.
+    def rotate(degrees)
+      display = display_socket or return false
+      listed, status = Open3.capture2({ "WAYLAND_DISPLAY" => display }, "wlr-randr")
+      screens = listed.lines.grep(/^\S/).map { |line| line.split.first }
+      status.success? && screens.any? && screens.all? do |name|
+        system({ "WAYLAND_DISPLAY" => display }, "wlr-randr", "--output", name, "--transform", degrees == "0" ? "normal" : degrees)
+      end
+    rescue SystemCallError
+      false # Not installed.
+    end
+
+    def display_socket = Dir["/run/user/#{Process::UID.from_name('kiosk')}/wayland-*"].reject { |path| path.end_with?(".lock") }.min
+
     # --- sound -------------------------------------------------------------
 
     def set_sound(speakers:, microphone:, volume:)

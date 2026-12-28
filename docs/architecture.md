@@ -79,7 +79,7 @@ The agent, in `device/agent/lib/kiosk`:
 | `usb_guard.rb` | Tells built-in input devices from plugged-in ones |
 | `key_drive.rb`, `staff_log.rb` | Staff keys, and the record of their use |
 | `local_server.rb` | The kiosk's own pages, at `127.0.0.1:7070` |
-| `system.rb` | Brightness, sound, Wi-Fi, telemetry and power |
+| `system.rb` | Brightness, turning the picture, sound, Wi-Fi, telemetry and power |
 
 | Path | |
 |---|---|

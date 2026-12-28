@@ -370,6 +370,19 @@ RSpec.describe Kiosk::System, ".battery" do
   end
 end
 
+RSpec.describe Kiosk::System, ".rotate" do
+  it "turns every screen" do
+    allow(described_class).to receive(:display_socket).and_return("/run/user/9/wayland-0")
+    allow(Open3).to receive(:capture2).and_return([ "eDP-1 \"Panel\"\n  Enabled: yes\nHDMI-A-1 \"TV\"\n", instance_double(Process::Status, success?: true) ])
+    asked = []
+    allow(described_class).to receive(:system) { |_, *command| asked << command.last(3) }
+    expect(described_class.rotate("180")).to be true
+    expect(described_class.rotate("0")).to be true
+    expect(asked.map(&:last)).to eq %w[180 180 normal normal]
+    expect(asked.map(&:first)).to eq %w[eDP-1 HDMI-A-1 eDP-1 HDMI-A-1]
+  end
+end
+
 RSpec.describe Kiosk::Browser, "embedded pages" do
   it "get our scripts, and start even if that fails" do
     devtools = instance_double(Kiosk::DevTools)

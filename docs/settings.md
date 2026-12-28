@@ -61,6 +61,7 @@ wake it.
 | Grant site permissions automatically | On | Allowed sites can use the camera, microphone, location and notifications without asking |
 | Volume | 70% | |
 | Brightness | 80% | 5 to 100% |
+| Turn the picture | Normal | Upside down, or a quarter turn either way. For a device mounted upside down or on its side, or folded over. Touch turns with it |
 | Low power mode | On | |
 
 Volume and brightness also have sliders on each kiosk's page and in its
