@@ -19,7 +19,8 @@
     <fieldset class="field-value" data-inherit-target="value" <%= "disabled" unless own %>>
       <% case definition.type %>
       <% when :boolean %>
-        <select id="<%= id %>" name="<%= name %>[value]"><%= options_for_select([ [ "On", "1" ], [ "Off", "0" ] ], value ? "1" : "0") %></select>
+        <input type="hidden" name="<%= name %>[value]" value="0">
+        <input type="checkbox" role="switch" class="switch" id="<%= id %>" name="<%= name %>[value]" value="1" <%= "checked" if value %>>
       <% when :integer %>
         <span class="with-unit"><input type="number" id="<%= id %>" name="<%= name %>[value]" value="<%= value %>" min="<%= definition.range.min %>" max="<%= definition.range.max %>" required><%= definition.unit %></span>
       <% when :url %>

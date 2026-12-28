@@ -92,14 +92,13 @@ const make = (tag, properties = {}, ...children) => {
 // Each gives back the part people use, and a way to read it.
 const controls = {
   boolean(entry, save) {
-    const button = make("button", { type: "button", className: "button" });
-    const draw = (on) => { button.textContent = on ? "On" : "Off"; button.setAttribute("aria-pressed", on); };
-    draw(entry.value);
-    button.onclick = async () => {
-      const wanted = button.getAttribute("aria-pressed") !== "true";
-      if (await save(wanted)) draw(wanted);
+    const toggle = make("input", { type: "checkbox", className: "switch", checked: entry.value });
+    toggle.setAttribute("role", "switch");
+    toggle.onchange = async () => {
+      const wanted = toggle.checked;
+      if (!await save(wanted)) toggle.checked = !wanted;
     };
-    return [button];
+    return [toggle];
   },
   select(entry, save) {
     const select = make("select", {}, ...entry.options.map(([value, label]) => new Option(label, value, false, value === entry.value)));
@@ -135,7 +134,7 @@ const settingRow = (entry) => {
   const control = make("div", { className: "setting-control" }, ...controls[CONTROL[entry.type] || "typed"](entry, save));
   control.setAttribute("role", "group");
   control.setAttribute("aria-label", entry.label);
-  control.querySelectorAll("button, select, textarea, input:not([type=checkbox])").forEach((part) => {
+  control.querySelectorAll("button, select, textarea, input:not([type=checkbox]), .switch").forEach((part) => {
     part.setAttribute("aria-label", part.textContent === "Save" ? `Save ${entry.label}` : entry.label);
   });
   control.append(note);

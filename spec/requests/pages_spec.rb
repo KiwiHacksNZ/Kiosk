@@ -40,6 +40,18 @@ RSpec.describe "Pages", type: :request do
     expect(response.body).to include("Back (1:3), turned off")
   end
 
+  it "shows on and off settings as switches, which save both ways" do
+    sign_in_as "admin"
+    { [ "0" ] => false, [ "0", "1" ] => true }.each do |sent, saved|
+      # As a browser sends it: the box itself is left out when it is off.
+      body = [ [ "settings[touch_enabled][inherit]", "0" ], *sent.map { |value| [ "settings[touch_enabled][value]", value ] } ]
+      patch settings_kiosk_path(online), params: URI.encode_www_form(body)
+      expect(online.reload.settings["touch_enabled"]).to be saved
+      get settings_kiosk_path(online)
+      expect(Nokogiri::HTML(response.body).at_css("#setting-touch_enabled[role=switch]").key?("checked")).to be saved
+    end
+  end
+
   it "turns a camera on, and notes it, only once somebody asks to view it" do
     allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
     allow(DeviceChannel).to receive(:broadcast_to)
