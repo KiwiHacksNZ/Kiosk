@@ -73,6 +73,7 @@ The agent, in `device/agent/lib/kiosk`:
 | `controller.rb` | Makes the machine match the wanted state. Start reading here |
 | `server_link.rb`, `web_socket.rb` | The connection, reconnecting and uploads |
 | `browser.rb`, `devtools.rb` | Drives Chromium through its debugging port, on loopback |
+| `web/fullscreen.js` | Answers sites that ask for full screen. Chromium's `FullscreenAllowed` policy is no substitute: it also ends kiosk mode |
 | `allowlist.rb`, `browser_policy.rb` | Which addresses may load |
 | `inputs.rb`, `key_filter.rb`, `virtual_keyboard.rb` | Takes the keyboard, removes blocked shortcuts and passes on the rest |
 | `usb_guard.rb` | Tells built-in input devices from plugged-in ones |

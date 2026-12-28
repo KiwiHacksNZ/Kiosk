@@ -81,7 +81,6 @@ seconds first.
 - Set it on a group when its kiosks are the same model. A kiosk without that camera
   uses its first one.
 - A website with its own camera switcher can still change to another camera.
-- A page from another site embedded inside a website still gets the first camera.
 - Two identical cameras, with the same name and numbers, cannot be told apart.
 
 **Cameras to turn off** goes further: the browser cannot open or list those cameras, so

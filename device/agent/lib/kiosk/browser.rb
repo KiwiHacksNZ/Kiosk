@@ -13,6 +13,7 @@ module Kiosk
     PROFILE = "/var/lib/kiosk-browser/profile"
     INJECTED = File.expand_path("../../web/injected.js", __dir__)
     CHOOSE_CAMERA = File.expand_path("../../web/choose_camera.js", __dir__)
+    FULLSCREEN = File.expand_path("../../web/fullscreen.js", __dir__)
     # Everything the page tools run in is kept apart from the page's own scripts.
     WORLD = "kiosk"
 
@@ -120,7 +121,7 @@ module Kiosk
       session = @devtools.call("Target.attachToTarget", { targetId: target, flatten: true })["sessionId"]
       @camera = { target:, session: }
       @devtools.call("Page.enable", {}, session:)
-      @devtools.call("Page.addScriptToEvaluateOnNewDocument", { source: choose_camera }, session:) if choose_camera
+      add_page_scripts(session)
       @devtools.call("Page.navigate", { url: "#{Allowlist::LOCAL}/camera" }, session:)
     end
 
@@ -175,19 +176,47 @@ module Kiosk
       page("Runtime.enable")
       page("Runtime.addBinding", { name: "kioskSignal", executionContextName: WORLD })
       install_tools
+      reach_embedded_pages(@session)
+    end
+
+    # Pages from another site inside this one run apart from it, and have to be
+    # given our scripts separately. Each waits for us before it starts.
+    def reach_embedded_pages(session)
+      @devtools.call("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [ { type: "iframe" } ] }, session:)
+    end
+
+    def embedded(session)
+      @devtools.call("Page.enable", {}, session:)
+      add_page_scripts(session)
+      reach_embedded_pages(session)
+    rescue DevTools::Error => e
+      Kiosk.log "Embedded page: #{e.message}" # Often only that it has gone again.
+    ensure
+      begin
+        @devtools.call("Runtime.runIfWaitingForDebugger", {}, session:)
+      rescue DevTools::Error
+        nil
+      end
     end
 
     def install_tools
       page("Page.removeScriptToEvaluateOnNewDocument", { identifier: @scripts.last }) && @scripts.pop while @scripts.any?
       source = "globalThis.kioskOptions = #{JSON.generate(@page_options)};\n#{File.read(INJECTED)}"
       @scripts << page("Page.addScriptToEvaluateOnNewDocument", { source:, worldName: WORLD })["identifier"]
-      @scripts << page("Page.addScriptToEvaluateOnNewDocument", { source: choose_camera })["identifier"] if choose_camera
+      @scripts.concat(add_page_scripts(@session))
     rescue DevTools::Error
       @scripts.clear
       raise
     end
 
-    # Has to run in the page's own world: that is where sites ask for a camera.
+    # These have to run in the page's own world: that is where sites ask for a
+    # camera, or for the full screen.
+    def add_page_scripts(session)
+      [ File.read(FULLSCREEN), choose_camera ].compact.map do |source|
+        @devtools.call("Page.addScriptToEvaluateOnNewDocument", { source: }, session:)["identifier"]
+      end
+    end
+
     def choose_camera
       "(#{File.read(CHOOSE_CAMERA)})(#{JSON.generate(@wanted_camera)})" unless @wanted_camera.to_s.empty?
     end
@@ -201,7 +230,11 @@ module Kiosk
     def handle(method, params, session)
       case method
       when "Target.targetCreated", "Target.targetInfoChanged" then consider(params["targetInfo"])
+      when "Target.attachedToTarget" then embedded(params["sessionId"]) if params.dig("targetInfo", "type") == "iframe"
       when "Target.targetDestroyed" then @ours.delete(params["targetId"])
+      when "Page.javascriptDialogOpening"
+        # Alerts would sit there for ever on an unattended screen.
+        @devtools.call("Page.handleJavaScriptDialog", { accept: params["type"] != "prompt" }, session:)
       end
       return unless session == @session
 
@@ -218,9 +251,6 @@ module Kiosk
       when "Page.loadEventFired" then repaint
       when "Page.navigatedWithinDocument"
         moved_to(params["url"], nil) if params["frameId"] == @target
-      when "Page.javascriptDialogOpening"
-        # Alerts would sit there for ever on an unattended screen.
-        page("Page.handleJavaScriptDialog", { accept: params["type"] != "prompt" })
       end
     end
 

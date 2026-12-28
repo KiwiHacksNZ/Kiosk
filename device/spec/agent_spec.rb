@@ -347,6 +347,24 @@ RSpec.describe Kiosk::Controller do
   end
 end
 
+RSpec.describe Kiosk::Browser, "embedded pages" do
+  it "get our scripts, and start even if that fails" do
+    devtools = instance_double(Kiosk::DevTools)
+    browser = described_class.new
+    browser.instance_variable_set(:@devtools, devtools)
+    asked = []
+    allow(devtools).to receive(:call) do |method, *, **options|
+      asked << [ method, options[:session] ]
+      raise Kiosk::DevTools::Error, "gone" if method == "Target.setAutoAttach"
+
+      { "identifier" => "1" }
+    end
+    browser.send(:handle, "Target.attachedToTarget", { "sessionId" => "frame", "targetInfo" => { "type" => "iframe" } }, "page")
+    expect(asked).to include([ "Page.addScriptToEvaluateOnNewDocument", "frame" ])
+    expect(asked.last).to eq [ "Runtime.runIfWaitingForDebugger", "frame" ]
+  end
+end
+
 RSpec.describe Kiosk::LocalServer do
   it "has a place on its pages for everything their script looks up by name" do
     pages = Dir["#{described_class::WEB}/*.html.erb"].map { |page| File.read(page) }.join
