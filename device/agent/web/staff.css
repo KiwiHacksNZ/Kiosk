@@ -6,7 +6,7 @@
   --paper: #eae6e2; --surface: #fff; --surface-2: #f7f4f0;
   --ink: #132f1e; --text: #2e522b; --muted: #526158;
   --leaf: #76b070; --leaf-soft: rgba(118, 176, 112, .18); --link: #155a72;
-  --border: rgba(19, 47, 30, .14); --border-strong: rgba(19, 47, 30, .32); --switch-off: #cdc6bd; --field: #65746a;
+  --border: rgba(19, 47, 30, .14); --border-strong: rgba(19, 47, 30, .32); --switch-off: #cdc6bd; --check: #2e522b; --check-on: #fff; --field: #65746a;
   --success: #205b2a; --success-soft: #ddf2df; --warning: #6a4b00; --warning-soft: #fff0c7;
   --danger: #8a241e; --danger-soft: #f9ddda; --info: #155a72; --info-soft: #ddf4fc;
   --radius: 12px; --radius-lg: 15px; --shadow: 0 1px 2px rgba(19, 47, 30, .14); --control: 46px;
@@ -95,6 +95,13 @@ label, .label { font-weight: 600; color: var(--ink); font-size: 15.5px; }
 input:not([type="checkbox"], [type="range"]), select, textarea { width: 100%; min-height: var(--control); padding: 7px 11px; border: 1px solid var(--field); border-radius: 9px; background: var(--surface); color: var(--ink); font: 16px/1.5 Figtree, sans-serif; user-select: text; }
 textarea { min-height: 120px; resize: vertical; }
 input[type="checkbox"] { width: 24px; height: 24px; flex: none; accent-color: #2e522b; margin: 0; }
+/* Rounded, with Nest's tick. */
+@media (forced-colors: none) {
+  input[type="checkbox"]:not(.switch) { appearance: none; position: relative; border: 1px solid var(--field); border-radius: 25%; background: var(--surface); cursor: pointer; }
+  input[type="checkbox"]:not(.switch)::before { content: ""; position: absolute; inset: 0; width: 64%; height: 40%; margin: auto; border: solid var(--check-on); border-width: 0 0 2px 2px; clip-path: inset(0 100% 0 0); rotate: -45deg; translate: 0 -12%; }
+  input[type="checkbox"]:not(.switch):checked { border-color: var(--check); background: var(--check); }
+  input[type="checkbox"]:not(.switch):checked::before { clip-path: inset(0); transition: clip-path 140ms ease-out; }
+}
 .level { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; }
 .level input { grid-column: 1 / -1; width: 100%; min-height: var(--control); margin: 0; accent-color: #2e522b; touch-action: none; }
 .setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 8px 24px; padding: 14px 0; border-top: 1px solid var(--border); align-items: start; }
