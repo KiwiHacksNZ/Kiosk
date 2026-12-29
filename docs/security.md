@@ -2,7 +2,8 @@
 
 | Somebody tries to | |
 |---|---|
-| Leave the site | The browser only loads allowed sites, checked by Chromium's own policy and again by the kiosk software |
+| Leave the site | The browser only loads allowed sites, checked by Chromium's own policy and again by the kiosk software. With [any site allowed](dashboard.md#allowing-any-site), it loads all but the blocked ones |
+| Open the browser's debugging port or the kiosk's own pages | Addresses on the kiosk itself stay closed, even with any site allowed |
 | Swipe back to an earlier page | Swiping does not change pages, and what came before is forgotten each time the kiosk goes home. Its own pages, such as the staff menu, open only when the kiosk opens them |
 | Use a camera you turned off | The browser's user has no permission to open it, whatever a website does |
 | Leave full screen | The browser has no windowed mode to go back to. When a site makes a video fill the screen, the kiosk does it without Chromium's "press Esc" message, and Esc does not undo it |

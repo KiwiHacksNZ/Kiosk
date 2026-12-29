@@ -20,6 +20,8 @@ Changes reach connected kiosks at once, and the rest when they reconnect.
 |---|---|---|
 | Home page | none | Where the kiosk starts and returns to |
 | Allowed sites | the home page's domain | Domains or paths. See [Locking to a site](dashboard.md#locking-to-a-site) |
+| Allow any site | Off | Opens everything except the blocked sites. See [Allowing any site](dashboard.md#allowing-any-site) |
+| Blocked sites | none | Domains or paths that never open, even if they are also allowed |
 | Launcher | none | Quick links to show as the home screen, instead of the home page |
 | Allow pop-up windows | Off | When off, pop-ups open in the main window. Some sign-in pages need them |
 
@@ -61,7 +63,7 @@ wake it.
 | Cameras to turn off | none | Nothing on the kiosk can use or see these. Others keep working |
 | Microphone | On | |
 | Speakers | On | |
-| Grant site permissions automatically | On | Allowed sites can use the camera, microphone, location and notifications without asking |
+| Grant site permissions automatically | On | Allowed sites can use the camera, microphone, location and notifications without asking. With **Allow any site** on, only sites listed under Allowed sites, the home page and quick links get this |
 | Volume | 70% | |
 | Brightness | 80% | 5 to 100% |
 | Turn the picture | Normal | Upside down, or a quarter turn either way. For a device mounted upside down or on its side, or folded over. Touch turns with it |

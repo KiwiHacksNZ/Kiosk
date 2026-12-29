@@ -275,7 +275,7 @@ module Kiosk
         @needs_showing = true if @applied.nil? || was_showing != home || @applied["mode"] != mode || @applied["launcher"] != state["launcher"] || @applied["screens"] != state["screens"]
         settle
 
-        policy_changed = BrowserPolicy.write({ "camera_enabled" => true, "microphone_enabled" => true }.merge(settings), Allowlist.new(state.fetch("allowed", {})))
+        policy_changed = BrowserPolicy.write({ "camera_enabled" => true, "microphone_enabled" => true }.merge(settings), site_rules)
         # Also what ends the use of a camera that has just been turned off.
         cameras_changed = block_cameras
         restart_for(policy_changed ? "its rules changed" : "the cameras it may use changed") if (policy_changed || cameras_changed) && @browser.ready?
@@ -346,8 +346,10 @@ module Kiosk
     # With the staff menu open nothing else can be reached, so that a key does
     # not give anybody the use of a kiosk that is shut down.
     def apply_allowlist
-      @browser.allowlist = Allowlist.new(@staff ? {} : @state.fetch("allowed", {}))
+      @browser.allowlist = @staff ? Allowlist.new({}) : site_rules
     end
+
+    def site_rules = Allowlist.new(@state.fetch("allowed", {}).merge("unrestricted" => settings["unrestricted"] == true))
 
     # --- staff keys ------------------------------------------------------------
 

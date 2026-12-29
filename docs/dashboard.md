@@ -68,7 +68,7 @@ A quick link is a site worth one click: a name, an address, a colour and any oth
 sites it needs. Use one in two ways:
 
 - **Open it on a kiosk or group.** It becomes the home page, and the kiosk is locked
-  to that site. This replaces any launcher.
+  to that site, unless **Allow any site** is on. This replaces any launcher.
 - **Offer several as a launcher.** Tick them under Settings > Browsing > Launcher.
   The kiosk's home screen becomes a page of buttons, and it is locked to those
   sites together, plus anything under Allowed sites.
@@ -90,11 +90,41 @@ Set under Settings > Browsing > Allowed sites, one per line:
 |---|---|
 | `example.com` | That domain and its subdomains |
 | `example.com/check-in` | Only that path and what is under it |
+| `shop-*.example.com` | `shop-1.example.com`, `shop-auckland.example.com` and so on |
+| `example.com/*/check-in` | `example.com/desk/check-in`, but not `example.com/a/b/check-in` |
 | nothing | The home page's domain |
+
+A `*` stands for anything within one part of a name, up to the next dot or slash.
+Be careful with one at the end, such as `example.*`: anybody can register
+`example.something`. Sites matched by a `*` anywhere but the start (`*.example.com`)
+are asked about the camera and microphone rather than given them automatically.
 
 Anything a page embeds from another site, such as a map, a video or a sign-in page,
 needs listing too. Everything else is refused, including addresses reached by
 redirects or scripts.
+
+**Blocked sites** are written the same way and win over allowed ones, so you can allow
+`example.com` and block `example.com/admin`. The home page, quick links in the launcher
+and screens that are web pages still open even if they are on a blocked site.
+
+### Allowing any site
+
+Turn on **Allow any site** to open the whole web except the blocked sites. There is no
+address bar, so people get around by links: make the home page a search engine or a
+page of links.
+
+- Allowed sites no longer limits anything. It only decides which sites get the camera,
+  microphone, location and notifications automatically.
+- This includes your own network, such as a router's page. Block those addresses, for
+  example `192.168.1.*`, if visitors should not see them.
+- A list of blocked sites is never complete. To keep people to particular sites, leave
+  this off.
+- A blocked entry with a `*` inside it stops the page itself, just after it starts to
+  load, but not a frame of that site inside another page. Plain domains are stopped in both.
+- Assigning a quick link does not turn this off.
+
+A kiosk with older software ignores all of this and stays locked to its allowed sites.
+Update it first.
 
 ## Groups
 

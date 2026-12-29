@@ -11,7 +11,6 @@ module Kiosk
     PATH = "/etc/chromium/policies/managed/kiosk.json"
 
     FIXED = {
-      "URLBlocklist" => [ "*" ],
       "BrowserSignin" => 0, "SyncDisabled" => true, "PasswordManagerEnabled" => false,
       "AutofillAddressEnabled" => false, "AutofillCreditCardEnabled" => false,
       "IncognitoModeAvailability" => 1, "BrowserGuestModeEnabled" => false, "BrowserAddPersonEnabled" => false,
@@ -28,16 +27,21 @@ module Kiosk
     def build(settings, allowlist)
       origins = allowlist.origins
       grant = settings["auto_grant_permissions"]
+      # Where only allowed sites can be opened, these can apply to every site.
+      everywhere = grant && !allowlist.unrestricted? ? 1 : 2
       policy = FIXED.merge(
+        "URLBlocklist" => allowlist.to_blocklist,
         "URLAllowlist" => allowlist.to_policy,
         "VideoCaptureAllowed" => settings["camera_enabled"],
         "AudioCaptureAllowed" => settings["microphone_enabled"],
         "DefaultPopupsSetting" => settings["allow_popups"] ? 1 : 2,
-        # Only allowed sites can be opened at all, so these apply to them alone.
-        "DefaultGeolocationSetting" => grant ? 1 : 2,
-        "DefaultNotificationsSetting" => grant ? 1 : 2,
-        "DefaultSensorsSetting" => grant ? 1 : 2
+        "DefaultGeolocationSetting" => everywhere,
+        "DefaultNotificationsSetting" => everywhere,
+        "DefaultSensorsSetting" => everywhere
       )
+      if grant && allowlist.unrestricted?
+        %w[Geolocation Notifications Sensors].each { |name| policy["#{name}AllowedForUrls"] = origins }
+      end
       # The agent's own page is always listed: it is how a dashboard admin views
       # the camera. These lists override the switches above, so a device that is
       # turned off must not have one.

@@ -5,7 +5,7 @@
   <div class="field">
     <%= form.label :allowed_urls_text, "Lock to these domains or paths" %>
     <%= form.text_area :allowed_urls_text, placeholder: "example.com/check-in\naccounts.example.com" %>
-    <p class="hint">One per line. Leave empty to allow the whole domain of the address. Add the sign-in site if it uses one.</p>
+    <p class="hint">One per line. Leave empty to allow the whole domain of the address. Add the sign-in site if it uses one. * stands for any part of a name, as in shop-*.example.com.</p>
   </div>
   <div class="inline">
     <div class="field"><%= form.label :color, "Launcher colour" %><%= form.color_field :color %></div>

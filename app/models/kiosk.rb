@@ -126,7 +126,7 @@ class Kiosk < ApplicationRecord
 
     state = {
       name:, group: group&.name, mode:,
-      settings: values.except("allowed_urls", "launcher_link_ids", *SCREENS.values.map { |name| "#{name}_screen_id" }),
+      settings: values.except("allowed_urls", "blocked_urls", "launcher_link_ids", *SCREENS.values.map { |name| "#{name}_screen_id" }),
       allowed: allowed_patterns(values, links, screens.values),
       launcher: links.map(&:payload),
       staff_keys: StaffKey.opening(self).order(:id).map(&:payload),
@@ -233,7 +233,8 @@ class Kiosk < ApplicationRecord
     elsif values["home_url"].present? && patterns.empty?
       patterns << WebAddress.site_pattern(values["home_url"])
     end
-    { patterns: patterns.map { |pattern| WebAddress.normalize_pattern(pattern) }.uniq,
+    normalize = ->(list) { list.map { |pattern| WebAddress.normalize_pattern(pattern) }.uniq }
+    { patterns: normalize.(patterns), blocked: normalize.(values["blocked_urls"]),
       pages: [ values["home_url"].presence, *links.map(&:url), *screens.filter_map { |screen| screen.payload[:url] } ].compact.uniq }
   end
 end

@@ -19,6 +19,12 @@ RSpec.describe SettingDefinition do
     expect(form["volume"]).to include(min: 0, max: 100, unit: "%")
   end
 
+  it "takes wildcards in lists of sites, but not one for everything" do
+    sites = described_class.fetch(:blocked_urls)
+    expect(sites.cast("*.example.com\nshop-*.example.com/a/*/b\nexample.*")).to eq [ "*.example.com", "shop-*.example.com/a/*/b", "example.*" ]
+    [ "*", "*.*", "https://*/x", "exa mple.com/?q" ].each { |entry| expect { sites.cast([ entry ]) }.to raise_error(ArgumentError), entry }
+  end
+
   it "offers the cameras that kiosks have, and keeps one that has gone" do
     group = Group.create!(name: "Foyer")
     kiosk = Kiosk.create!(name: "A", group:, hardware: { "cameras" => [ "Front (1:2)", "Back (1:3)" ] })

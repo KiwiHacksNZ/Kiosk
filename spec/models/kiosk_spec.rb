@@ -91,13 +91,19 @@ RSpec.describe Kiosk do
 
     it "is only the listed paths when some are, plus the home page itself" do
       kiosk.update!(settings: { "home_url" => "https://example.com/start", "allowed_urls" => [ "example.com/check-in/" ] })
-      expect(allowed).to eq(patterns: [ "example.com/check-in" ], pages: [ "https://example.com/start" ])
+      expect(allowed).to include(patterns: [ "example.com/check-in" ], pages: [ "https://example.com/start" ])
     end
 
     it "keeps to a link's own paths in a launcher, and still opens the link" do
       link = QuickLink.create!(name: "Desk", url: "https://example.com/start", allowed_urls: [ "example.com/check-in" ])
       kiosk.update!(settings: { "launcher_link_ids" => [ link.id ] })
-      expect(allowed).to eq(patterns: [ "example.com/check-in" ], pages: [ "https://example.com/start" ])
+      expect(allowed).to include(patterns: [ "example.com/check-in" ], pages: [ "https://example.com/start" ])
+    end
+
+    it "passes on wildcards and blocked sites" do
+      kiosk.update!(settings: { "allowed_urls" => [ "*.Example.com/*", "shop-*.example.com/in/*" ], "blocked_urls" => [ "https://*.evil.net/" ], "unrestricted" => true })
+      expect(allowed).to include(patterns: [ "example.com", "shop-*.example.com/in" ], blocked: [ "evil.net" ])
+      expect(kiosk.state_payload[:settings]).to include("unrestricted" => true)
     end
 
     it "covers every link in a launcher" do

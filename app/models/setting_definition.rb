@@ -70,7 +70,11 @@ class SettingDefinition
 
   define :home_url, :url, "", "browsing", "Home page", "Where the kiosk starts, and where it returns after inactivity."
   define :allowed_urls, :url_list, [], "browsing", "Allowed sites",
-    "One per line. A domain such as example.com includes its subdomains; example.com/check-in allows only that path. Leave empty to lock to the home page's domain. Anything embedded from another site, such as a map or video, needs listing too."
+    "One per line. A domain such as example.com includes its subdomains; example.com/check-in allows only that path. * stands for any part of a name, as in shop-*.example.com or example.com/*/check-in. Leave empty to lock to the home page's domain. Anything embedded from another site, such as a map or video, needs listing too."
+  define :unrestricted, :boolean, false, "browsing", "Allow any site",
+    "People can go anywhere except the blocked sites. Allowed sites then only decides who gets the camera and other permissions."
+  define :blocked_urls, :url_list, [], "browsing", "Blocked sites",
+    "One per line, written like allowed sites. These never open, even if they are also allowed. The home page and quick links still do."
   define :launcher_link_ids, :links, [], "browsing", "Launcher",
     "Choose quick links to show a launcher as the home screen. With none chosen, the kiosk opens its home page."
   define :allow_popups, :boolean, false, "browsing", "Allow pop-up windows",
@@ -106,7 +110,7 @@ class SettingDefinition
   define :microphone_enabled, :boolean, true, "devices", "Microphone"
   define :speakers_enabled, :boolean, true, "devices", "Speakers"
   define :auto_grant_permissions, :boolean, true, "devices", "Grant site permissions automatically",
-    "Allowed sites can use the camera, microphone, location and notifications without asking."
+    "Allowed sites can use the camera, microphone, location and notifications without asking. Sites that are only open because any site is do not get this."
   define :volume, :integer, 70, "devices", "Volume", nil, range: 0..100, unit: "%"
   define :brightness, :integer, 80, "devices", "Brightness", nil, range: 5..100, unit: "%"
   # How far the display turns the picture, anticlockwise.

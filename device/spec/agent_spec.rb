@@ -40,6 +40,53 @@ RSpec.describe Kiosk::Allowlist do
   it "copes with addresses Ruby finds malformed" do
     expect(list("example.com").allowed?("https://example.com/search?q=a|b")).to be true
     expect(list("example.com").allowed?("https://evil.net/search?q=a|b")).to be false
+    expect(list("example.com").allowed?("https://example.com/a|b/50%/[x]")).to be true
+    expect(list("example.com/in").allowed?("https://example.com/in/%00")).to be false
+  end
+
+  it "takes * for any part of a name" do
+    rules = list("shop-*.example.com", "kiwi.*", "example.org/*/check-in", "192.168.1.*")
+    expect(%w[https://shop-1.example.com/ https://a.shop-1.example.com/ https://kiwi.nz/ https://www.kiwi.com/
+              https://example.org/desk/check-in/2 http://192.168.1.20/]).to all(satisfy { |url| rules.allowed?(url) })
+    %w[https://example.com/ https://shop-1.example.com.evil.net/ https://kiwi.com.evil.net/ https://shop-1.evil.example.com/
+       https://example.org/check-in https://example.org/a/b/check-in https://example.org/desk/check-in-admin http://192.168.2.20/].each do |url|
+      expect(rules.allowed?(url)).to be(false), url
+    end
+  end
+
+  it "tells Chromium no less than a wildcard covers" do
+    expect(list("shop-*.example.com:8080/in", "example.org/in/*/desk").to_policy).to eq %w[127.0.0.1:7070 example.com:8080/in example.org/in/]
+    expect(list("kiwi.*").to_policy).to eq %w[127.0.0.1:7070 http://* https://*]
+    expect(list("shop-*.example.com", "example.org").origins).to eq [ "[*.]example.org" ]
+  end
+
+  it "never opens a blocked site, except for a page that was chosen" do
+    rules = described_class.new("patterns" => [ "example.com" ], "blocked" => [ "example.com/admin", "private-*.example.com" ],
+      "pages" => [ "https://example.com/admin/welcome" ])
+    expect(%w[https://example.com/ https://example.com/administer https://example.com/admin/welcome]).to all(satisfy { |url| rules.allowed?(url) })
+    %w[https://example.com/admin https://example.com/x/../admin/users https://private-1.example.com/].each { |url| expect(rules.allowed?(url)).to be(false), url }
+    expect(rules.to_blocklist).to include("*", "example.com/admin/")
+    expect(rules.to_blocklist.grep(/private/)).to be_empty
+  end
+
+  describe "with any site allowed" do
+    let(:rules) { described_class.new("patterns" => [ "example.com" ], "blocked" => [ "evil.net", "casino*.*" ], "unrestricted" => true) }
+
+    it "opens everything but the blocked sites" do
+      expect(%w[https://example.com/ https://anything.nz/a?b=1 http://10.0.0.1:8080/]).to all(satisfy { |url| rules.allowed?(url) })
+      %w[https://evil.net/ https://www.evil.net./x https://evil.net:8443/ https://casino-royale.com/ file:///etc/passwd chrome://settings].each do |url|
+        expect(rules.allowed?(url)).to be(false), url
+      end
+      expect(rules.to_policy).to include("http://*", "https://*")
+      expect(rules.to_blocklist).to include("*", "evil.net")
+    end
+
+    it "keeps the kiosk's own ports closed" do
+      %w[http://127.0.0.1:9222/json http://localhost:9222/ http://x.localhost/ http://127.1.2.3/ http://0.0.0.0:9222/ http://[::1]:9222/
+         http://[::ffff:7f00:1]:9222/].each { |url| expect(rules.allowed?(url)).to be(false), url }
+      expect(list("127.0.0.*", "*host").allowed?("http://127.0.0.1/")).to be false
+      expect(rules.to_blocklist).to include("127.0.0.1", "localhost")
+    end
   end
 end
 
@@ -49,8 +96,14 @@ RSpec.describe Kiosk::BrowserPolicy do
 
   it "grants devices to allowed sites only" do
     policy = described_class.build(settings, rules)
-    expect(policy["URLBlocklist"]).to eq [ "*" ]
+    expect(policy["URLBlocklist"]).to include "*"
     expect(policy["VideoCaptureAllowedUrls"]).to eq [ "http://127.0.0.1:7070", "[*.]example.com" ]
+  end
+
+  it "gives permissions only to listed sites when any site can open" do
+    policy = described_class.build(settings, Kiosk::Allowlist.new("patterns" => [ "example.com" ], "unrestricted" => true))
+    expect(policy).to include("DefaultGeolocationSetting" => 2, "GeolocationAllowedForUrls" => [ "[*.]example.com" ],
+      "VideoCaptureAllowedUrls" => [ "http://127.0.0.1:7070", "[*.]example.com" ])
   end
 
   it "leaves no way round a device that is switched off" do

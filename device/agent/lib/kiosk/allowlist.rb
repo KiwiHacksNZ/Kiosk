@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "ipaddr"
 require "uri"
 
 module Kiosk
@@ -10,11 +11,20 @@ module Kiosk
   # single-page site can change its path without loading anything.
   class Allowlist
     LOCAL = "http://127.0.0.1:7070"
+    ANYWHERE = [ "http://*", "https://*" ].freeze
+    # The machine itself, where Chromium's debugging port is. Opening every
+    # site must not open that.
+    OWN_HOSTS = [ "localhost", "127.0.0.1", "0.0.0.0", "[::1]", "[::]" ].freeze
+    OWN_NETWORKS = %w[127.0.0.0/8 0.0.0.0/8 ::1 ::].map { |range| IPAddr.new(range) }.freeze
 
     def initialize(rules)
       @patterns = rules.fetch("patterns", [])
       @pages = rules.fetch("pages", [])
+      @blocked = rules.fetch("blocked", [])
+      @unrestricted = rules.fetch("unrestricted", false)
     end
+
+    def unrestricted? = @unrestricted
 
     def allowed?(address)
       return true if address.start_with?("#{LOCAL}/") || address == "about:blank"
@@ -22,22 +32,39 @@ module Kiosk
       uri = URI(address)
       return false unless uri.is_a?(URI::HTTP) && uri.host
 
-      @pages.any? { |page| same_page?(uri, URI(page)) } || @patterns.any? { |pattern| match?(uri, pattern) }
+      return true if @pages.any? { |page| same_page?(uri, URI(page)) }
+      return false if @blocked.any? { |pattern| match?(uri, pattern, any_port: true) }
+      return true if @patterns.any? { |pattern| match?(uri, pattern) && (!pattern.include?("*") || !own_machine?(uri)) }
+
+      @unrestricted && !own_machine?(uri)
     rescue URI::InvalidURIError
       # Browsers accept a few characters Ruby does not. Judge the part that matters.
-      trimmed = address[%r{\Ahttps?://[^?#]+}]
-      trimmed && trimmed != address ? allowed?(trimmed) : false
+      origin, path = address.match(%r{\A(https?://[^/?#]+)([^?#]*)}i)&.captures
+      tidied = "#{origin}#{path.gsub(/%(?!\h\h)|[^\w\-.~\/%!$&'()*+,;=:@]/) { |odd| URI.encode_uri_component(odd) }}" if origin
+      tidied && tidied != address ? allowed?(tidied) : false
+    rescue ArgumentError # Such as a null byte in the path.
+      false
     end
 
-    # In Chromium's URLAllowlist syntax. Its path matching is by prefix, so it
-    # is slightly looser than allowed? and the agent makes up the difference.
+    # In Chromium's URLAllowlist syntax. It matches paths by prefix and has no
+    # wildcards inside a name, so it is looser than allowed? and the agent makes
+    # up the difference.
     def to_policy
-      [ "127.0.0.1:7070", *@patterns, *@pages.map { |page| page.sub(/[?#].*\z/, "") } ].uniq
+      sites = @unrestricted ? ANYWHERE : @patterns.flat_map { |pattern| loosened(pattern) } - @blocked
+      [ "127.0.0.1:7070", *sites, *@pages.map { |page| page.sub(/[?#].*\z/, "") } ].uniq
+    end
+
+    # In Chromium's URLBlocklist syntax. This one must never be stricter than
+    # allowed?, so what cannot be said exactly is left to the agent.
+    def to_blocklist
+      exact = @blocked.reject { |pattern| pattern.include?("*") }
+      [ "*", *OWN_HOSTS, *exact.map { |pattern| pattern.include?("/") ? "#{pattern}/" : pattern } ].uniq
     end
 
     # Origins to grant the camera and so on, in Chromium's content-setting syntax.
+    # It has no wildcards inside a name, so those sites have to ask.
     def origins
-      hosts = @patterns.map { |pattern| pattern.split("/").first } + @pages.map { |page| host_and_port(URI(page)) }
+      hosts = @patterns.map { |pattern| pattern.split("/").first }.reject { |host| host.include?("*") } + @pages.map { |page| host_and_port(URI(page)) }
       hosts.uniq.flat_map do |host|
         ip_or_local = host.match?(/\A(\d+\.){3}\d+(:\d+)?\z/) || host.start_with?("localhost")
         ip_or_local ? [ "http://#{host}", "https://#{host}" ] : [ "[*.]#{host}" ]
@@ -52,18 +79,43 @@ module Kiosk
 
     private
 
-    def match?(uri, pattern)
+    def match?(uri, pattern, any_port: false)
       host, path = pattern.split("/", 2)
       host, port = host.split(":")
-      name = uri.host.downcase
-      return false unless name == host || name.end_with?(".#{host}")
-      return false unless port ? uri.port == port.to_i : uri.port == uri.default_port
+      return false unless uri.host.downcase.chomp(".").match?(/\A(?:.+\.)?#{wildcard(host, "[^.]*")}\z/)
+      return false unless port ? uri.port == port.to_i : any_port || uri.port == uri.default_port
       return true unless path
 
       # "check-in" covers /check-in and /check-in/desk, but not /check-in-admin.
       # Dots are resolved first so /check-in/../admin is judged as /admin.
-      actual = File.expand_path(URI.decode_www_form_component(uri.path.empty? ? "/" : uri.path), "/")
-      actual == "/#{path}" || actual.start_with?("/#{path}/")
+      actual = File.expand_path(URI.decode_uri_component(uri.path.empty? ? "/" : uri.path).scrub, "/")
+      actual.match?(%r{\A/#{wildcard(path, "[^/]*")}(?:/|\z)}m)
+    end
+
+    # Each * stays within its own part, so example.* is not example.com.evil.net.
+    def wildcard(text, any) = text.split("*", -1).map { |part| Regexp.escape(part) }.join(any)
+
+    # The narrowest thing Chromium can be told that still covers the pattern.
+    def loosened(pattern)
+      return [ pattern ] unless pattern.include?("*")
+
+      host, path = pattern.split("/", 2)
+      host, port = host.split(":")
+      parent = host.rpartition("*").last.partition(".").last if host.include?("*")
+      return ANYWHERE if parent&.empty?
+
+      path &&= path.partition("*").first
+      [ [ [ parent || host, port ].compact.join(":"), path ].compact.join("/") ]
+    end
+
+    def own_machine?(uri)
+      name = uri.host.downcase.chomp(".")
+      return true if name == "localhost" || name.end_with?(".localhost")
+
+      address = IPAddr.new(name).native
+      OWN_NETWORKS.any? { |network| network.include?(address) }
+    rescue IPAddr::Error
+      false # A name rather than a number.
     end
 
     def same_page?(uri, page)
