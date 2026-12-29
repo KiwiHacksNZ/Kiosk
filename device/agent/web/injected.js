@@ -18,42 +18,12 @@
     if (BROWSER_KEYS.has(event.key) || (chord && (BROWSER_CHORDS.has(key) || (event.shiftKey && "ijcmbq".includes(key))))) event.preventDefault();
   }, true);
 
-  // Stops a link to somewhere blocked before anything happens. The browser and the
-  // agent check again, so this only has to agree with them in ordinary cases.
-  const matches = ([host, port, path], url, anyPort) => {
-    if (!new RegExp(`^${host}$`).test(url.hostname.replace(/\.$/, ""))) return false;
-    if (port ? (url.port || { "http:": "80", "https:": "443" }[url.protocol]) !== port : url.port && !anyPort) return false;
-    if (!path) return true;
-    let actual = url.pathname;
-    try { actual = decodeURIComponent(actual); } catch { /* Not a valid one. Judge it as it is. */ }
-    return new RegExp(`^${path}$`, "s").test(actual.replace(/\/+/g, "/"));
-  };
-  const refused = (address) => {
-    const sites = options.sites;
-    let url;
-    try { url = new URL(address, document.baseURI); } catch { return false; }
-    if (!sites || !/^https?:$/.test(url.protocol) || url.origin === "http://127.0.0.1:7070") return false;
-    const page = (url.origin + url.pathname).replace(/\/$/, "");
-    if (sites.pages.some((known) => new URL(known).href.replace(/\/$/, "") === page)) return false;
-    if (sites.blocked.some((rule) => matches(rule, url, true))) return true;
-    return !sites.unrestricted && !sites.allowed.some((rule) => matches(rule, url));
-  };
-  const stop = (event, address) => {
-    if (!event.cancelable || !refused(address)) return;
-    event.preventDefault();
+  // From guard.js, which refuses blocked links wherever in the page they are.
+  addEventListener("message", (event) => {
+    if (typeof event.data?.kioskBlocked !== "string") return;
     event.stopImmediatePropagation();
-    globalThis.kioskTools.blocked(new URL(address, document.baseURI).href);
-  };
-  // Links, forms and scripts that would leave this page.
-  globalThis.navigation?.addEventListener("navigate", (event) => stop(event, event.destination.url));
-  // Links that open a window of their own.
-  for (const type of ["click", "auxclick"]) {
-    addEventListener(type, (event) => {
-      const link = event.composedPath().find((element) => element instanceof HTMLAnchorElement && element.href);
-      if (!link || event.button > 1) return;
-      if (event.button === 1 || event.ctrlKey || event.shiftKey || event.metaKey || !["", "_self"].includes(link.target)) stop(event, link.href);
-    }, true);
-  }
+    globalThis.kioskTools.blocked(event.data.kioskBlocked);
+  }, true);
 
   // No pointer sitting in the middle of a touchscreen until a mouse is used.
   const pointer = new CSSStyleSheet();
@@ -80,15 +50,13 @@
       * { box-sizing: border-box; font-family: system-ui, sans-serif; }
       .notice { position: absolute; top: 12px; right: 12px; padding: 8px 14px; border-radius: 999px;
         background: #8a241e; color: #fff; font-size: 15px; font-weight: 600; }
-      .blocked { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; pointer-events: auto; opacity: 0; transition: opacity 155ms ease-in; }
-      .blocked::before { content: ""; position: absolute; inset: 0; backdrop-filter: blur(18px); }
+      .blocked { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; pointer-events: auto; }
+      .blocked::before { content: ""; position: absolute; inset: 0; backdrop-filter: blur(18px); animation: appear 320ms ease-out both; }
       .blocked > div { position: relative; width: min(380px, 100%); padding: 26px 22px 22px; display: grid; justify-items: center; text-align: center; color: #132f1e;
         background: #f7f4f0; border-radius: 28px; font: 17px/1.45 "Kiosk Figtree", system-ui, sans-serif;
-        box-shadow: 0 0 0 .5px rgba(19,47,30,.18), 0 2px 6px rgba(19,47,30,.12), 0 24px 60px rgba(19,47,30,.32); scale: .95; translate: 0 8px; transition: scale 155ms ease-in, translate 155ms ease-in; }
-      .blocked.open { opacity: 1; transition: opacity 220ms ease-out; }
-      .blocked.open > div { scale: 1; translate: 0; transition: scale 320ms cubic-bezier(.2,.9,.3,1.1), translate 320ms cubic-bezier(.2,.9,.3,1.1); }
-      .blocked .grain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-      .blocked .kiwi { width: 72px; height: 72px; }
+        box-shadow: 0 0 0 .5px rgba(19,47,30,.18), 0 2px 6px rgba(19,47,30,.12), 0 24px 60px rgba(19,47,30,.32); animation: arrive 560ms cubic-bezier(.2,1.5,.4,1) both, appear 180ms ease-out both; }
+      .blocked .grain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: appear 320ms ease-out both; }
+      .blocked .kiwi { width: 72px; height: 72px; transform-origin: 50% 90%; animation: shake 620ms 300ms ease-in-out both; }
       .blocked strong { margin-top: 10px; font: 400 23px/1.25 "Kiosk ABeeZee", "Kiosk Figtree", system-ui, sans-serif; text-wrap: balance; }
       .blocked span { max-width: 100%; margin-top: 6px; color: #2e522b; font-family: inherit; font-weight: 500; overflow-wrap: anywhere; }
       .blocked button { flex: none; width: 100%; max-width: none; height: 52px; margin-top: 20px; background: #76b070; border: 1.5px dashed #132f1e; border-radius: 15px;
@@ -96,7 +64,12 @@
       .blocked button:active { background: #69a263; transform: scale(.98); }
       .blocked button:focus-visible { outline: 3px solid #155a72; outline-offset: 2px; }
       @media (prefers-reduced-transparency: reduce) { .blocked::before { background: rgba(19,47,30,.65); backdrop-filter: none; } .blocked .grain { display: none; } }
-      @media (prefers-reduced-motion: reduce) { .blocked, .blocked *, .blocked.open > div { transition: none; scale: 1; translate: 0; } }
+      .blocked.closing::before, .blocked.closing .grain { animation: appear 200ms ease-in reverse both; }
+      .blocked.closing > div { animation: leave 200ms ease-in both; }
+      @keyframes appear { from { opacity: 0; } }
+      @keyframes arrive { from { transform: translateY(40px) scale(.8); } }
+      @keyframes leave { to { opacity: 0; transform: scale(.88); } }
+      @keyframes shake { 15%, 55% { transform: rotate(-11deg); } 35%, 75% { transform: rotate(11deg); } }
       .keys { position: absolute; inset: auto 0 0 0; padding: 10px; display: grid; gap: 7px; pointer-events: auto;
         background: #eae6e2; border-top: 1px solid rgba(19,47,30,.3); touch-action: manipulation; user-select: none; }
       .row { display: flex; gap: 7px; justify-content: center; }
@@ -171,16 +144,14 @@
       card.append(kiwi, title, where, button);
       cover.append(grain(), card);
       const close = () => {
-        cover.classList.remove("open");
-        setTimeout(() => cover.remove(), 160);
+        cover.classList.add("closing");
+        setTimeout(() => cover.remove(), 190);
       };
       button.addEventListener("click", close);
       cover.addEventListener("click", (event) => { if (event.target === cover) close(); });
       setTimeout(close, 10000); // For whoever comes next.
       layer().append(cover);
       dress(kiwi);
-      cover.offsetWidth; // So that it starts from closed, and is seen to open.
-      cover.classList.add("open");
       button.focus({ preventScroll: true });
     },
     cameraNotice(visible) {

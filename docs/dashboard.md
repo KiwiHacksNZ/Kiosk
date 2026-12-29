@@ -117,8 +117,10 @@ needs listing too. Everything else is refused, including addresses reached by
 redirects or scripts.
 
 Pressing a link to somewhere that is not allowed does nothing except show **This link is
-blocked on this kiosk**, with the site's name. If a site gets past that, for example by
-redirecting, the kiosk goes back to the page people were on and shows the same message.
+blocked on this kiosk**, with the site's name. No window or page opens, including for links
+in embedded pages, links that ask for a new window, and links that lead there through
+another site. If anything still gets past that, the kiosk goes back to the page people were
+on and shows the same message.
 
 **Blocked sites** are written the same way and win over allowed ones, so you can allow
 `example.com` and block `example.com/admin`. The home page, the launcher's own pages

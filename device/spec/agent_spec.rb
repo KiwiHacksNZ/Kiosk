@@ -355,6 +355,39 @@ RSpec.describe Kiosk::Browser do
     expect(browser).to have_received(:page).with("Page.navigate", { url: "https://example.com/" }, timeout: 30).twice
   end
 
+  describe "when an allowed site sends people on" do
+    let(:devtools) { instance_double(Kiosk::DevTools, call: {}) }
+    let(:browser) do
+      described_class.new.tap do |browser|
+        { devtools:, target: "main" }.each { |name, value| browser.instance_variable_set("@#{name}", value) }
+        allow(browser).to receive(:tools)
+        browser.allowlist = Kiosk::Allowlist.new("patterns" => [ "example.com" ])
+      end
+    end
+
+    def answer(status, to, frame: "main")
+      browser.send(:handle, "Fetch.requestPaused", { "requestId" => "1", "frameId" => frame, "request" => { "url" => "https://example.com/out" },
+        "responseStatusCode" => status, "responseHeaders" => [ { "name" => "location", "value" => to } ] }, "session")
+    end
+
+    it "refuses before anything opens, and says so" do
+      answer(302, "//evil.net/")
+      expect(devtools).to have_received(:call).with("Fetch.failRequest", { requestId: "1", errorReason: "Aborted" }, session: "session")
+      expect(browser).to have_received(:tools).with(%(kioskTools?.blocked("https://evil.net/")))
+    end
+
+    it "lets everything else through" do
+      answer(302, "/in")
+      answer(200, "https://evil.net/")
+      answer(302, "https://evil.net/", frame: "embedded")
+      answer(302, "http://[")
+      browser.instance_variable_set(:@sending, true)
+      answer(302, "https://evil.net/")
+      expect(devtools).to have_received(:call).with("Fetch.continueRequest", { requestId: "1" }, session: "session").exactly(5).times
+      expect(browser).not_to have_received(:tools)
+    end
+  end
+
   describe "when something blocked gets as far as opening" do
     let(:browser) do
       described_class.new.tap do |browser|

@@ -15,6 +15,7 @@ module Kiosk
     ASSETS = %w[Figtree.ttf ABeeZee.ttf mascot.png].freeze # For what is drawn over other people's pages.
     CHOOSE_CAMERA = File.expand_path("../../web/choose_camera.js", __dir__)
     TURN_CAMERA = File.expand_path("../../web/turn_camera.js", __dir__)
+    GUARD = File.expand_path("../../web/guard.js", __dir__)
     FULLSCREEN = File.expand_path("../../web/fullscreen.js", __dir__)
     # Everything the page tools run in is kept apart from the page's own scripts.
     WORLD = "kiosk"
@@ -168,12 +169,40 @@ module Kiosk
 
     def navigate(address)
       @sent_to = address
+      @sending = true
       result = page("Page.navigate", { url: address }, timeout: 30)
       @arriving = result["loaderId"]
       return true if result["errorText"].nil? || result["errorText"] == "net::ERR_ABORTED"
 
       Kiosk.log "Could not open #{address}: #{result['errorText']}"
       false
+    ensure
+      @sending = false
+    end
+
+    # A site that sends people on to somewhere blocked is stopped while the page
+    # they are on is still showing. Not when we sent the browser there ourselves:
+    # there may be nothing else on the screen.
+    def refuse_redirect(params, session)
+      to = redirect_from(params)
+      if to && !@sending && params["frameId"] == @target && !@allowlist.allowed?(to)
+        Kiosk.log "Blocked #{to[0, 200]}"
+        @devtools.call("Fetch.failRequest", { requestId: params["requestId"], errorReason: "Aborted" }, session:)
+        say_blocked(to)
+      else
+        @devtools.call("Fetch.continueRequest", { requestId: params["requestId"] }, session:)
+      end
+    rescue DevTools::Error
+      nil # The page has gone somewhere else meanwhile.
+    end
+
+    def redirect_from(params)
+      return unless [ 301, 302, 303, 307, 308 ].include?(params["responseStatusCode"])
+
+      place = params.fetch("responseHeaders", []).find { |header| header["name"].casecmp?("location") } or return
+      URI.join(params.dig("request", "url"), place["value"]).to_s
+    rescue URI::Error
+      nil
     end
 
     def attach(target)
@@ -184,6 +213,8 @@ module Kiosk
       page("Page.enable")
       page("Page.setLifecycleEventsEnabled", { enabled: true })
       page("Runtime.enable")
+      # Answers are held until refuse_redirect has seen where they lead.
+      page("Fetch.enable", { patterns: [ { urlPattern: "http*", resourceType: "Document", requestStage: "Response" } ] })
       page("Runtime.addBinding", { name: "kioskSignal", executionContextName: WORLD })
       install_tools
       reach_embedded_pages(@session)
@@ -226,9 +257,13 @@ module Kiosk
     # These have to run in the page's own world: that is where sites ask for a
     # camera, or for the full screen.
     def add_page_scripts(session)
-      [ File.read(FULLSCREEN), choose_camera, turn_camera ].compact.map do |source|
+      [ guard, File.read(FULLSCREEN), choose_camera, turn_camera ].compact.map do |source|
         @devtools.call("Page.addScriptToEvaluateOnNewDocument", { source: }, session:)["identifier"]
       end
+    end
+
+    def guard
+      "(#{File.read(GUARD)})(#{JSON.generate(@page_options[:sites])}, #{allow_popups == true})" if @page_options[:sites]
     end
 
     def choose_camera
@@ -257,6 +292,7 @@ module Kiosk
 
     def handle(method, params, session)
       case method
+      when "Fetch.requestPaused" then refuse_redirect(params, session)
       when "Target.targetCreated", "Target.targetInfoChanged" then consider(params["targetInfo"])
       when "Target.attachedToTarget" then embedded(params["sessionId"]) if params.dig("targetInfo", "type") == "iframe"
       when "Target.targetDestroyed" then @ours.delete(params["targetId"])

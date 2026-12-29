@@ -61,7 +61,9 @@ module Kiosk
         if message["id"]
           @lock.synchronize { @pending[message["id"]] }&.push(message)
         else
-          @events << message
+          # The browser waits for an answer to these, which the event being
+          # handled may itself be waiting for.
+          message["method"] == "Fetch.requestPaused" ? Thread.new { announce(message) } : @events << message
         end
       end
     rescue WebSocket::Closed, IOError
@@ -70,8 +72,12 @@ module Kiosk
 
     def event_loop
       while (event = @events.pop)
-        Kiosk.attempt("Handling #{event['method']}") { @on_event.call(event["method"], event["params"], event["sessionId"]) }
+        announce(event)
       end
+    end
+
+    def announce(event)
+      Kiosk.attempt("Handling #{event['method']}") { @on_event.call(event["method"], event["params"], event["sessionId"]) }
     end
   end
 end
