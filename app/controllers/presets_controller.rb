@@ -4,8 +4,8 @@ class PresetsController < ApplicationController
 
   def index = @presets = Preset.ordered.includes(:kiosks, :groups)
 
-  # Most presets are for a site, so those two start open.
-  def new = @preset = Preset.new(settings: { "home_url" => nil, "allowed_urls" => [] })
+  # Most presets are for a site, so that starts open.
+  def new = @preset = Preset.new(settings: { "home_url" => nil })
 
   def edit; end
 

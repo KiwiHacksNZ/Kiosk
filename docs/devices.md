@@ -131,6 +131,7 @@ from the restart after that.
 | Stays "Installing" | Look at the machine's screen, then `/var/log/kiosk-install.log` |
 | Offline | Open the staff menu with a USB key and check the Wi-Fi |
 | The Wi-Fi list in the staff menu is empty | Update its software, then restart it. Setup hands Debian's Wi-Fi to the staff menu, from the next restart. It leaves fixed addresses and office logins as they were, and says so in `/var/log/kiosk-install.log` |
+| A site you allowed is still blocked | Look at **Allowed sites** on the kiosk's own settings page. If **Set here** is ticked, that list replaces the group's. The message on the kiosk names the site to add |
 | A page is missing its map, video or sign-in | Add the site it comes from to Allowed sites |
 | A USB keyboard does nothing | That is the default. Allow it under Settings > Input |
 | A USB touchscreen does nothing | Only one present during setup is recognised. Allow USB keyboards and mice, or set the kiosk up again with it plugged in |

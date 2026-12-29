@@ -14,13 +14,21 @@ RSpec.describe Preset do
     expect(described_class.new.effective("volume")).to eq 70
   end
 
-  it "is not covered up by a launcher or shut out by allowed sites from above" do
+  it "is not covered up by a launcher from above, and adds its site to what is allowed there" do
     group.update!(settings: group.settings.merge("launcher_link_ids" => [ preset.id ], "unrestricted" => true))
     preset.apply_to!(kiosk)
     state = reloaded.state_payload
     expect(state[:launcher]).to be_empty
     expect(state[:settings]["unrestricted"]).to be false
-    expect(state[:allowed][:patterns]).to eq [ "example.com" ]
+    expect(state[:allowed][:patterns]).to contain_exactly("group.example", "example.com")
+  end
+
+  it "says nothing about allowed sites when they are left empty" do
+    preset.update!(settings: preset.settings.merge("allowed_urls" => []))
+    expect(preset.settings).not_to have_key("allowed_urls")
+    preset.update_columns(settings: preset.settings.merge("allowed_urls" => [])) # As those made from quick links are.
+    preset.apply_to!(kiosk)
+    expect(reloaded.effective("allowed_urls")).to eq [ "group.example" ]
   end
 
   it "replaces what was there for the same settings, and nothing else" do

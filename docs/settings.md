@@ -20,7 +20,7 @@ Changes reach connected kiosks at once, and the rest when they reconnect.
 | Setting | Default | |
 |---|---|---|
 | Home page | none | Where the kiosk starts and returns to |
-| Allowed sites | the home page's domain | Domains or paths. See [Locking to a site](dashboard.md#locking-to-a-site) |
+| Allowed sites | the home page's domain | Domains or paths, as well as the home page's domain. See [Locking to a site](dashboard.md#locking-to-a-site) |
 | Allow any site | Off | Opens everything except the blocked sites. See [Allowing any site](dashboard.md#allowing-any-site) |
 | Blocked sites | none | Domains or paths that never open, even if they are also allowed |
 | Launcher | none | Presets to show as buttons on the home screen, instead of the home page |

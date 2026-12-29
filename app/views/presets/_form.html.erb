@@ -7,7 +7,7 @@
       <div class="field"><%= form.label :color, "Colour" %><%= form.color_field :color %></div>
       <div class="field"><%= form.label :position, "Order" %><%= form.number_field :position, required: true %></div>
     </div>
-    <p class="hint">Tick only what this preset should decide. Kiosks keep their own value for the rest. With a home page, it also decides the launcher, allowed sites and whether any site can open, even if you leave those unticked.</p>
+    <p class="hint">Tick only what this preset should decide. Kiosks keep their own value for the rest. With a home page, it also turns off the launcher and Allow any site, unless you tick those.</p>
   </section>
   <%= render "settings/fields", target: @preset %>
   <div class="save-bar"><%= form.submit "Save preset", class: "button primary" %><%= link_to "Cancel", presets_path, class: "button quiet" %></div>

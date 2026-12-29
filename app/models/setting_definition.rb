@@ -70,7 +70,7 @@ class SettingDefinition
 
   define :home_url, :url, "", "browsing", "Home page", "Where the kiosk starts, and where it returns after inactivity."
   define :allowed_urls, :url_list, [], "browsing", "Allowed sites",
-    "One per line. A domain such as example.com includes its subdomains; example.com/check-in allows only that path. * stands for any part of a name, as in shop-*.example.com or example.com/*/check-in. Leave empty to lock to the home page's domain. Anything embedded from another site, such as a map or video, needs listing too."
+    "One per line. A domain such as example.com includes its subdomains; example.com/check-in allows only that path. * stands for any part of a name, as in shop-*.example.com or example.com/*/check-in. The home page's own domain is allowed too, unless you list only parts of it. Anything embedded from another site, such as a map or video, needs listing too."
   define :unrestricted, :boolean, false, "browsing", "Allow any site",
     "People can go anywhere except the blocked sites. Allowed sites then only decides who gets the camera and other permissions."
   define :blocked_urls, :url_list, [], "browsing", "Blocked sites",

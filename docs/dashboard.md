@@ -80,9 +80,10 @@ Admins make presets. Use one in two ways:
   is locked to those sites together, plus anything under Allowed sites. Only the
   presets' home pages and allowed sites are used here, not their inputs or the rest.
 
-A preset with a home page also decides the launcher, allowed sites and **Allow any
-site**, even if you leave those unticked: no launcher, that page's own domain, and off.
-Nothing set on a group can then get in its way.
+A preset with a home page also turns off the launcher and **Allow any site**, unless you
+tick those, so that nothing set on a group covers it up. If it lists no allowed sites, the
+ones set on the kiosk, its group or the global defaults still count, plus the home page's
+own domain.
 
 Presets replace quick links, and each link became a preset. A kiosk that had been given
 a link keeps its address as its own setting. Choose the preset on it to have it follow
@@ -97,11 +98,14 @@ Set under Settings > Browsing > Allowed sites, one per line:
 
 | Entry | Allows |
 |---|---|
-| `example.com` | That domain and its subdomains |
+| `example.com` | That domain and its subdomains. `www.example.com` means the same |
 | `example.com/check-in` | Only that path and what is under it |
 | `shop-*.example.com` | `shop-1.example.com`, `shop-auckland.example.com` and so on |
 | `example.com/*/check-in` | `example.com/desk/check-in`, but not `example.com/a/b/check-in` |
 | nothing | The home page's domain |
+
+The home page's own domain is always allowed as well. To allow only parts of it, list those
+parts, such as `example.com/check-in`.
 
 A `*` stands for anything within one part of a name, up to the next dot or slash.
 Be careful with one at the end, such as `example.*`: anybody can register

@@ -7,15 +7,17 @@ class Preset < ApplicationRecord
   SECTIONS = %w[browsing inactivity input].freeze
   # Displays and cameras differ between devices, so those stay with the kiosk.
   LEFT_OUT = %w[screen_off_minutes].freeze
-  # A home page comes with its own limits. Otherwise a group's launcher would
-  # cover it up, or its allowed sites would shut it out.
-  WITH_HOME = { "launcher_link_ids" => [], "allowed_urls" => [], "unrestricted" => false }.freeze
+  # A home page comes with these. Otherwise a group's launcher would cover it up.
+  WITH_HOME = { "launcher_link_ids" => [], "unrestricted" => false }.freeze
+
+  # Left empty, these say nothing, so what the group allows still counts.
+  EMPTY_IS_UNSET = %w[home_url allowed_urls].freeze
 
   has_many :kiosks, dependent: :nullify
   has_many :groups, dependent: :nullify
 
   normalizes :name, with: ->(name) { name.squish }
-  normalizes :settings, with: ->(settings) { settings["home_url"] == "" ? settings.except("home_url") : settings }
+  normalizes :settings, with: ->(settings) { settings.reject { |key, value| key.in?(EMPTY_IS_UNSET) && value.blank? && !value.nil? } }
 
   validates :name, presence: true, length: { maximum: 60 }
   validates :color, format: { with: /\A#\h{6}\z/, message: "must be a colour" }
@@ -30,7 +32,8 @@ class Preset < ApplicationRecord
 
   # What it decides for whoever uses it.
   def layer
-    settings.keys.intersect?(%w[home_url launcher_link_ids]) ? WITH_HOME.merge(settings) : settings
+    own = settings.reject { |key, value| key.in?(EMPTY_IS_UNSET) && value.blank? }
+    own.keys.intersect?(%w[home_url launcher_link_ids]) ? WITH_HOME.merge(own) : own
   end
 
   def effective(key) = settings.fetch(key.to_s) { inherited(key).first }
@@ -47,8 +50,7 @@ class Preset < ApplicationRecord
 
   def url = settings["home_url"]
 
-  # The whole site, unless it has been narrowed down.
-  def patterns = settings["allowed_urls"].presence || [ WebAddress.site_pattern(url) ]
+  def patterns = WebAddress.patterns_for(url, settings["allowed_urls"] || [])
 
   def payload = { id:, name:, url:, color: }
 end

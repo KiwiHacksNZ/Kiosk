@@ -100,6 +100,13 @@ RSpec.describe Kiosk do
       expect(allowed).to include(patterns: [ "example.com/check-in" ], pages: [ "https://example.com/start" ])
     end
 
+    it "keeps the home page's own site open when others are listed" do
+      kiosk.update!(settings: { "home_url" => "https://www.example.com/start", "allowed_urls" => [ "www.other.nz", "maps.example.com" ] })
+      expect(allowed[:patterns]).to contain_exactly("other.nz", "maps.example.com", "example.com")
+      kiosk.update!(settings: { "home_url" => "https://a.example.com/start", "allowed_urls" => [ "*.example.com/check-in" ] })
+      expect(allowed[:patterns]).to eq [ "example.com/check-in" ]
+    end
+
     it "passes on wildcards and blocked sites" do
       kiosk.update!(settings: { "allowed_urls" => [ "*.Example.com/*", "shop-*.example.com/in/*" ], "blocked_urls" => [ "https://*.evil.net/" ], "unrestricted" => true })
       expect(allowed).to include(patterns: [ "example.com", "shop-*.example.com/in" ], blocked: [ "evil.net" ])

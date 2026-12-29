@@ -238,8 +238,8 @@ class Kiosk < ApplicationRecord
     patterns = values["allowed_urls"].dup
     if links.any?
       patterns.concat(links.flat_map(&:patterns))
-    elsif values["home_url"].present? && patterns.empty?
-      patterns << WebAddress.site_pattern(values["home_url"])
+    elsif values["home_url"].present?
+      patterns = WebAddress.patterns_for(values["home_url"], patterns)
     end
     normalize = ->(list) { list.map { |pattern| WebAddress.normalize_pattern(pattern) }.uniq }
     { patterns: normalize.(patterns), blocked: normalize.(values["blocked_urls"]),
