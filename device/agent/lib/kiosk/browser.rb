@@ -12,11 +12,16 @@ module Kiosk
     SERVICE = "kiosk-browser.service"
     PROFILE = "/var/lib/kiosk-browser/profile"
     INJECTED = File.expand_path("../../web/injected.js", __dir__)
+    ASSETS = %w[Figtree.ttf ABeeZee.ttf mascot.png].freeze # For what is drawn over other people's pages.
     CHOOSE_CAMERA = File.expand_path("../../web/choose_camera.js", __dir__)
     TURN_CAMERA = File.expand_path("../../web/turn_camera.js", __dir__)
     FULLSCREEN = File.expand_path("../../web/fullscreen.js", __dir__)
     # Everything the page tools run in is kept apart from the page's own scripts.
     WORLD = "kiosk"
+    # A page that sends people somewhere blocked by itself would do so again.
+    REFUSED_AGAIN = 4
+    # How long a new window may take to say where it is going.
+    BLANK_FOR = 5
 
     attr_accessor :allowlist, :allow_popups, :on_unreachable, :on_restarted
     attr_reader :url, :title
@@ -206,12 +211,16 @@ module Kiosk
 
     def install_tools
       page("Page.removeScriptToEvaluateOnNewDocument", { identifier: @scripts.last }) && @scripts.pop while @scripts.any?
-      source = "globalThis.kioskOptions = #{JSON.generate(@page_options)};\n#{File.read(INJECTED)}"
+      source = "globalThis.kioskAssets = #{assets};\nglobalThis.kioskOptions = #{JSON.generate(@page_options)};\n#{File.read(INJECTED)}"
       @scripts << page("Page.addScriptToEvaluateOnNewDocument", { source:, worldName: WORLD })["identifier"]
       @scripts.concat(add_page_scripts(@session))
     rescue DevTools::Error
       @scripts.clear
       raise
+    end
+
+    def assets
+      @assets ||= JSON.generate(ASSETS.to_h { |name| [ name, [ File.binread(File.expand_path("../#{name}", INJECTED)) ].pack("m0") ] })
     end
 
     # These have to run in the page's own world: that is where sites ask for a
@@ -267,7 +276,9 @@ module Kiosk
       when "Page.frameNavigated"
         frame = params["frame"]
         next_page(frame) unless frame["parentId"]
-      when "Page.loadEventFired" then repaint
+      when "Page.loadEventFired"
+        repaint
+        explain_refusal
       when "Page.lifecycleEvent" then uncover if params["name"] == "firstContentfulPaint" && params["frameId"] == @target
       when "Page.navigatedWithinDocument"
         moved_to(params["url"], nil) if params["frameId"] == @target
@@ -281,12 +292,34 @@ module Kiosk
 
     def moved_to(address, unreachable)
       @url = unreachable || address
-      if !@allowlist.allowed?(@url) || uninvited?(@url)
+      if uninvited?(@url)
         Kiosk.log "Blocked #{@url[0, 200]}"
         return_home
+      elsif !@allowlist.allowed?(@url)
+        go_back_from(@url)
       elsif unreachable
         on_unreachable&.call(unreachable)
+      elsif !@url.start_with?("#{Allowlist::LOCAL}/") || @url == @home
+        @last_page = @url
       end
+    end
+
+    # Links are stopped before they open. This is for what gets past that, such as
+    # a site that redirects: back to the page people were on, which then says why.
+    def go_back_from(address)
+      Kiosk.log "Blocked #{address[0, 200]}"
+      time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      again = @refused_at && time - @refused_at < REFUSED_AGAIN
+      @refused_at = time
+      @refused = address
+      again || @last_page.nil? ? return_home : navigate(@last_page)
+    end
+
+    def say_blocked(address) = tools("kioskTools?.blocked(#{JSON.generate(address.to_s[0, 2000])})")
+
+    def explain_refusal
+      say_blocked(@refused) if @refused
+      @refused = nil
     end
 
     # Our own pages, such as the staff menu, are for us to open. A website's
@@ -304,13 +337,30 @@ module Kiosk
       address = target["url"].to_s
       return if @opening_camera && address == "about:blank"
 
+      return close_if_blank(target["targetId"]) if !allow_popups && address == "about:blank"
+
       permitted = address.start_with?("http") && @allowlist.allowed?(address)
+      say_blocked(address) if address.start_with?("http") && !permitted
       if allow_popups
         @devtools.call("Target.closeTarget", { targetId: target["targetId"] }) if address.start_with?("http", "chrome") && !permitted
       elsif !address.empty?
         @ours << target["targetId"] # Being dealt with; ignore its further events.
         @devtools.call("Target.closeTarget", { targetId: target["targetId"] })
         navigate(address) if permitted
+      end
+    end
+
+    # Some sites open an empty window and only then send it somewhere.
+    def close_if_blank(target)
+      return if @blank&.include?(target)
+
+      (@blank ||= []) << target
+      Thread.new do
+        sleep BLANK_FOR
+        @blank.delete(target)
+        @devtools.call("Target.closeTarget", { targetId: target }) unless @ours.include?(target)
+      rescue DevTools::Error
+        nil # Closed already.
       end
     end
 

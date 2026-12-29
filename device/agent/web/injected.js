@@ -18,6 +18,43 @@
     if (BROWSER_KEYS.has(event.key) || (chord && (BROWSER_CHORDS.has(key) || (event.shiftKey && "ijcmbq".includes(key))))) event.preventDefault();
   }, true);
 
+  // Stops a link to somewhere blocked before anything happens. The browser and the
+  // agent check again, so this only has to agree with them in ordinary cases.
+  const matches = ([host, port, path], url, anyPort) => {
+    if (!new RegExp(`^${host}$`).test(url.hostname.replace(/\.$/, ""))) return false;
+    if (port ? (url.port || { "http:": "80", "https:": "443" }[url.protocol]) !== port : url.port && !anyPort) return false;
+    if (!path) return true;
+    let actual = url.pathname;
+    try { actual = decodeURIComponent(actual); } catch { /* Not a valid one. Judge it as it is. */ }
+    return new RegExp(`^${path}$`, "s").test(actual.replace(/\/+/g, "/"));
+  };
+  const refused = (address) => {
+    const sites = options.sites;
+    let url;
+    try { url = new URL(address, document.baseURI); } catch { return false; }
+    if (!sites || !/^https?:$/.test(url.protocol) || url.origin === "http://127.0.0.1:7070") return false;
+    const page = (url.origin + url.pathname).replace(/\/$/, "");
+    if (sites.pages.some((known) => new URL(known).href.replace(/\/$/, "") === page)) return false;
+    if (sites.blocked.some((rule) => matches(rule, url, true))) return true;
+    return !sites.unrestricted && !sites.allowed.some((rule) => matches(rule, url));
+  };
+  const stop = (event, address) => {
+    if (!event.cancelable || !refused(address)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    globalThis.kioskTools.blocked(new URL(address, document.baseURI).href);
+  };
+  // Links, forms and scripts that would leave this page.
+  globalThis.navigation?.addEventListener("navigate", (event) => stop(event, event.destination.url));
+  // Links that open a window of their own.
+  for (const type of ["click", "auxclick"]) {
+    addEventListener(type, (event) => {
+      const link = event.composedPath().find((element) => element instanceof HTMLAnchorElement && element.href);
+      if (!link || event.button > 1) return;
+      if (event.button === 1 || event.ctrlKey || event.shiftKey || event.metaKey || !["", "_self"].includes(link.target)) stop(event, link.href);
+    }, true);
+  }
+
   // No pointer sitting in the middle of a touchscreen until a mouse is used.
   const pointer = new CSSStyleSheet();
   const showPointer = (visible) => pointer.replaceSync(visible ? "" : "*, *::before, *::after { cursor: none !important; }");
@@ -43,6 +80,23 @@
       * { box-sizing: border-box; font-family: system-ui, sans-serif; }
       .notice { position: absolute; top: 12px; right: 12px; padding: 8px 14px; border-radius: 999px;
         background: #8a241e; color: #fff; font-size: 15px; font-weight: 600; }
+      .blocked { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; pointer-events: auto; opacity: 0; transition: opacity 155ms ease-in; }
+      .blocked::before { content: ""; position: absolute; inset: 0; backdrop-filter: blur(18px); }
+      .blocked > div { position: relative; width: min(380px, 100%); padding: 26px 22px 22px; display: grid; justify-items: center; text-align: center; color: #132f1e;
+        background: #f7f4f0; border-radius: 28px; font: 17px/1.45 "Kiosk Figtree", system-ui, sans-serif;
+        box-shadow: 0 0 0 .5px rgba(19,47,30,.18), 0 2px 6px rgba(19,47,30,.12), 0 24px 60px rgba(19,47,30,.32); scale: .95; translate: 0 8px; transition: scale 155ms ease-in, translate 155ms ease-in; }
+      .blocked.open { opacity: 1; transition: opacity 220ms ease-out; }
+      .blocked.open > div { scale: 1; translate: 0; transition: scale 320ms cubic-bezier(.2,.9,.3,1.1), translate 320ms cubic-bezier(.2,.9,.3,1.1); }
+      .blocked .grain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .blocked .kiwi { width: 72px; height: 72px; }
+      .blocked strong { margin-top: 10px; font: 400 23px/1.25 "Kiosk ABeeZee", "Kiosk Figtree", system-ui, sans-serif; text-wrap: balance; }
+      .blocked span { max-width: 100%; margin-top: 6px; color: #2e522b; font-family: inherit; font-weight: 500; overflow-wrap: anywhere; }
+      .blocked button { flex: none; width: 100%; max-width: none; height: 52px; margin-top: 20px; background: #76b070; border: 1.5px dashed #132f1e; border-radius: 15px;
+        font: 650 18px/1 "Kiosk Figtree", system-ui, sans-serif; cursor: pointer; transition: transform 100ms; }
+      .blocked button:active { background: #69a263; transform: scale(.98); }
+      .blocked button:focus-visible { outline: 3px solid #155a72; outline-offset: 2px; }
+      @media (prefers-reduced-transparency: reduce) { .blocked::before { background: rgba(19,47,30,.65); backdrop-filter: none; } .blocked .grain { display: none; } }
+      @media (prefers-reduced-motion: reduce) { .blocked, .blocked *, .blocked.open > div { transition: none; scale: 1; translate: 0; } }
       .keys { position: absolute; inset: auto 0 0 0; padding: 10px; display: grid; gap: 7px; pointer-events: auto;
         background: #eae6e2; border-top: 1px solid rgba(19,47,30,.3); touch-action: manipulation; user-select: none; }
       .row { display: flex; gap: 7px; justify-content: center; }
@@ -57,6 +111,40 @@
     return root;
   };
 
+  // Our fonts and mascot, handed over with this script. A site can forbid loading
+  // them from an address, but not using what is already here.
+  const bytes = (name) => Uint8Array.from(atob(globalThis.kioskAssets[name]), (letter) => letter.charCodeAt(0));
+  let dressed = false;
+  const dress = async (canvas) => {
+    if (!dressed) {
+      dressed = true;
+      document.fonts.add(new FontFace("Kiosk Figtree", bytes("Figtree.ttf"), { weight: "300 900" }));
+      document.fonts.add(new FontFace("Kiosk ABeeZee", bytes("ABeeZee.ttf")));
+    }
+    const picture = await createImageBitmap(new Blob([bytes("mascot.png")], { type: "image/png" }));
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    canvas.getContext("2d").drawImage(picture, 0, 0);
+  };
+
+  // A blur is so smooth that screens with few shades show it in stripes. Specks too
+  // faint to see, lighter and darker by a few shades, hide where one meets the next.
+  const grain = () => {
+    const canvas = document.createElement("canvas"), tile = new OffscreenCanvas(256, 256);
+    const specks = new ImageData(256, 256), values = new Uint32Array(specks.data.buffer);
+    for (let index = 0; index < values.length; index++) {
+      values[index] = ((Math.random() * 8) << 24) | (Math.random() < 0.5 ? 0 : 0xffffff);
+    }
+    tile.getContext("2d").putImageData(specks, 0, 0);
+    canvas.className = "grain";
+    canvas.width = innerWidth * devicePixelRatio;
+    canvas.height = innerHeight * devicePixelRatio;
+    const context = canvas.getContext("2d");
+    context.fillStyle = context.createPattern(tile, "repeat");
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas;
+  };
+
   globalThis.kioskTools = {
     // Too faint to see, but enough to have the whole screen drawn again. Twice,
     // because embedded pages can appear a little after the page they are in.
@@ -67,6 +155,33 @@
       layer().append(cover);
       setTimeout(() => cover.remove(), 200);
       if (again) setTimeout(() => this.repaint(false), 1500);
+    },
+    blocked(address) {
+      if (!document.documentElement) return addEventListener("DOMContentLoaded", () => this.blocked(address), { once: true });
+      layer().querySelector(".blocked")?.remove();
+      const cover = document.createElement("div"), card = document.createElement("div"), kiwi = document.createElement("canvas");
+      const title = document.createElement("strong"), where = document.createElement("span"), button = document.createElement("button");
+      cover.className = "blocked";
+      kiwi.className = "kiwi";
+      card.setAttribute("role", "alertdialog");
+      card.setAttribute("aria-label", "This link is blocked on this kiosk");
+      title.textContent = "This link is blocked on this kiosk";
+      where.textContent = URL.canParse(address) ? new URL(address).hostname : "";
+      button.textContent = "OK";
+      card.append(kiwi, title, where, button);
+      cover.append(grain(), card);
+      const close = () => {
+        cover.classList.remove("open");
+        setTimeout(() => cover.remove(), 160);
+      };
+      button.addEventListener("click", close);
+      cover.addEventListener("click", (event) => { if (event.target === cover) close(); });
+      setTimeout(close, 10000); // For whoever comes next.
+      layer().append(cover);
+      dress(kiwi);
+      cover.offsetWidth; // So that it starts from closed, and is seen to open.
+      cover.classList.add("open");
+      button.focus({ preventScroll: true });
     },
     cameraNotice(visible) {
       if (!document.documentElement) return addEventListener("DOMContentLoaded", () => this.cameraNotice(visible), { once: true });

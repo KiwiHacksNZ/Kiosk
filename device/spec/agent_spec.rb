@@ -60,6 +60,12 @@ RSpec.describe Kiosk::Allowlist do
     expect(list("shop-*.example.com", "example.org").origins).to eq [ "[*.]example.org" ]
   end
 
+  it "gives the page the same rules, to stop links with" do
+    rules = described_class.new("patterns" => [ "shop-*.example.com:8080/in" ], "blocked" => [ "evil.net" ], "pages" => [ "https://example.org/start/?a=1" ])
+    expect(rules.to_page).to eq(unrestricted: false, pages: [ "https://example.org/start" ], blocked: [ [ "(?:.+\\.)?evil\\.net", nil, nil ] ],
+      allowed: [ [ "(?:.+\\.)?shop\\-[^.]*\\.example\\.com", "8080", "/in(?:/.*)?" ] ])
+  end
+
   it "never opens a blocked site, except for a page that was chosen" do
     rules = described_class.new("patterns" => [ "example.com" ], "blocked" => [ "example.com/admin", "private-*.example.com" ],
       "pages" => [ "https://example.com/admin/welcome" ])
@@ -347,6 +353,31 @@ RSpec.describe Kiosk::Browser do
     expect(browser).to have_received(:page).with("Page.navigate", { url: "https://example.com/" }, timeout: 30).once
     browser.send(:moved_to, "#{local}/staff", nil)
     expect(browser).to have_received(:page).with("Page.navigate", { url: "https://example.com/" }, timeout: 30).twice
+  end
+
+  describe "when something blocked gets as far as opening" do
+    let(:browser) do
+      described_class.new.tap do |browser|
+        allow(browser).to receive_messages(page: { "loaderId" => "1" }, tools: nil)
+        browser.allowlist = Kiosk::Allowlist.new("patterns" => [ "example.com" ])
+        browser.show("https://example.com/")
+        browser.send(:moved_to, "https://example.com/more", nil)
+      end
+    end
+
+    it "goes back to the page people were on, and says why once it is there" do
+      browser.send(:moved_to, "https://evil.net/", nil)
+      expect(browser).to have_received(:page).with("Page.navigate", { url: "https://example.com/more" }, timeout: 30)
+      expect(browser).not_to have_received(:tools)
+      browser.send(:explain_refusal)
+      browser.send(:explain_refusal)
+      expect(browser).to have_received(:tools).with(%(kioskTools?.blocked("https://evil.net/"))).once
+    end
+
+    it "goes home if that page only sends them there again" do
+      2.times { browser.send(:moved_to, "https://evil.net/", nil) }
+      expect(browser).to have_received(:page).with("Page.navigate", { url: "https://example.com/" }, timeout: 30).twice
+    end
   end
 end
 

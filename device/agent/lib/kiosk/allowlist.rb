@@ -61,6 +61,13 @@ module Kiosk
       [ "*", *OWN_HOSTS, *exact.map { |pattern| pattern.include?("/") ? "#{pattern}/" : pattern } ].uniq
     end
 
+    # The same rules for the page itself, which uses them to stop a link before
+    # anything happens. Only a courtesy: Chromium and allowed? are what enforce them.
+    def to_page
+      { unrestricted: @unrestricted, pages: @pages.map { |page| page.sub(/[?#].*\z/, "").chomp("/") },
+        allowed: @patterns.map { |pattern| expressions(pattern) }, blocked: @blocked.map { |pattern| expressions(pattern) } }
+    end
+
     # Origins to grant the camera and so on, in Chromium's content-setting syntax.
     # It has no wildcards inside a name, so those sites have to ask.
     def origins
@@ -80,16 +87,22 @@ module Kiosk
     private
 
     def match?(uri, pattern, any_port: false)
-      host, path = pattern.split("/", 2)
-      host, port = host.split(":")
-      return false unless uri.host.downcase.chomp(".").match?(/\A(?:.+\.)?#{wildcard(host, "[^.]*")}\z/)
+      host, port, path = expressions(pattern)
+      return false unless uri.host.downcase.chomp(".").match?(/\A#{host}\z/)
       return false unless port ? uri.port == port.to_i : any_port || uri.port == uri.default_port
       return true unless path
 
       # "check-in" covers /check-in and /check-in/desk, but not /check-in-admin.
       # Dots are resolved first so /check-in/../admin is judged as /admin.
       actual = File.expand_path(URI.decode_uri_component(uri.path.empty? ? "/" : uri.path).scrub, "/")
-      actual.match?(%r{\A/#{wildcard(path, "[^/]*")}(?:/|\z)}m)
+      actual.match?(/\A#{path}\z/m)
+    end
+
+    # What the host and the path have to match, in a form JavaScript shares.
+    def expressions(pattern)
+      host, path = pattern.split("/", 2)
+      host, port = host.split(":")
+      [ "(?:.+\\.)?#{wildcard(host, '[^.]*')}", port, ("/#{wildcard(path, '[^/]*')}(?:/.*)?" if path) ]
     end
 
     # Each * stays within its own part, so example.* is not example.com.evil.net.

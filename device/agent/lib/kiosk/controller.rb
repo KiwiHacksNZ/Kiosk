@@ -286,7 +286,7 @@ module Kiosk
         cameras_changed = block_cameras
         restart_for(policy_changed ? "its rules changed" : "the cameras it may use changed") if (policy_changed || cameras_changed) && @browser.ready?
         Kiosk.attempt("Page tools") do
-          @browser.configure_page({ onScreenKeyboard: settings["on_screen_keyboard"] == true },
+          @browser.configure_page({ onScreenKeyboard: settings["on_screen_keyboard"] == true, sites: site_rules.to_page },
             camera: settings["camera_name"].to_s, camera_turn: settings.fetch("camera_rotation", "0"))
         end
         apply_hardware if settings != @applied&.fetch("settings", nil)
