@@ -43,6 +43,8 @@ module Kiosk
     CHANGED_HERE = %w[boolean integer choice camera cameras].freeze
 
     attr_reader :state
+    # Which page of the staff menu is open, to come back to if the browser restarts.
+    attr_accessor :staff_page
 
     def initialize
       @lock = Monitor.new
@@ -159,16 +161,19 @@ module Kiosk
       end
     end
 
-    # Returns what went wrong, if anything did.
-    def change_setting(key, value)
-      entry = @state.fetch("form", []).find { |item| item["key"] == key }
-      return "This can't be changed here." unless @staff && entry
-      return ask_dashboard(key, value) unless CHANGED_HERE.include?(entry["type"])
-      return "That is not something this can be set to." unless acceptable?(entry, value)
+    # All of them or none, so that the browser restarts once at most. Returns what
+    # went wrong, if anything did: `problems` by setting, or one `error`.
+    def change_settings(changes)
+      form = @state.fetch("form", []).to_h { |entry| [ entry["key"], entry ] }
+      return { error: "This can't be changed here." } unless @staff && changes.is_a?(Hash) && changes.any?
 
-      staff_action("setting_changed", setting: key, value:)
+      problems = changes.to_h { |key, value| [ key, problem_with(form[key], value) ] }.compact
+      return { problems: } if problems.any?
+      return ask_dashboard(changes) unless changes.keys.all? { |key| CHANGED_HERE.include?(form[key]["type"]) }
+
+      staff_action("setting_changed", settings: changes)
       @lock.synchronize { apply(@state) }
-      nil
+      {}
     end
 
     # Only with a key in: a menu opened from the dashboard is there for whoever
@@ -201,6 +206,7 @@ module Kiosk
     def staff_name = @staff&.fetch("name")
 
     def leave_staff_menu
+      @staff_page = nil
       @lock.synchronize { @staff ? close_staff_menu("done") : go_home }
     end
 
@@ -302,7 +308,9 @@ module Kiosk
       @staff_log.each do |event|
         name = event["action_taken"].delete_suffix("_changed")
         changes[name] = event["detail"].to_i if LEVELS.key?(name)
-        changes[event["setting"]] = event["value"] if CHANGED_HERE.include?(types[event["setting"]])
+        # Older versions wrote down one at a time.
+        set = event["settings"] || { event["setting"] => event["value"] }
+        changes.merge!(set.select { |key, _| CHANGED_HERE.include?(types[key]) })
       end
       changes.empty? || !state["settings"] ? state : state.merge("settings" => state["settings"].merge(changes))
     end
@@ -317,15 +325,23 @@ module Kiosk
       end
     end
 
-    def ask_dashboard(key, value)
-      return "This one is checked by the dashboard, which can't be reached." unless connected?
+    def problem_with(entry, value)
+      return "This can't be changed here." unless entry
+      return ("This one is checked by the dashboard, which can't be reached." unless connected?) unless CHANGED_HERE.include?(entry["type"])
 
+      "That is not something this can be set to." unless acceptable?(entry, value)
+    end
+
+    # It sends everything back as one new state, which is when they take effect.
+    def ask_dashboard(changes)
       @staff_used_at = now
-      event = @staff_log.add("setting_changed", key: @staff, setting: key, value:)
+      event = @staff_log.add("setting_changed", key: @staff, settings: changes)
       answer = @answers[event[:id]] = Queue.new
       send_staff_event(event)
       reply = answer.pop(timeout: 8)
-      reply ? reply["problem"] : "The dashboard has not answered yet. It will change once it does."
+      return { error: "The dashboard has not answered yet. These will change once it does." } unless reply
+
+      { problems: reply["problems"], error: reply["problem"] }.compact
     ensure
       @answers.delete(event[:id]) if event
     end
@@ -396,7 +412,7 @@ module Kiosk
     def close_staff_menu(reason)
       stop_terminal
       send_staff_event(@staff_log.add("closed", key: @staff, detail: reason))
-      @staff = @staff_drive = nil
+      @staff = @staff_drive = @staff_page = nil
       staff_menu_changed
     end
 

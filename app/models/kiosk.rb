@@ -110,14 +110,19 @@ class Kiosk < ApplicationRecord
     nil # Not a value we would have accepted from a person either.
   end
 
-  # Any other setting changed in the staff menu. Returns what was wrong with it.
-  def set_there!(key, value)
-    definition = SettingDefinition::ALL[key.to_s] or return "This dashboard does not have that setting."
-
-    with_lock { update!(settings: settings.merge(definition.key => definition.cast(value))) }
-    nil
-  rescue ArgumentError => e
-    e.message
+  # Any other settings changed in the staff menu: all of them, or none. Returns
+  # what was wrong, by setting.
+  def set_there!(changes)
+    problems = {}
+    values = changes.filter_map do |key, value|
+      definition = SettingDefinition::ALL[key.to_s] or raise ArgumentError, "This dashboard does not have that setting."
+      [ definition.key, definition.cast(value) ]
+    rescue ArgumentError => e
+      problems[key] = e.message
+      nil
+    end
+    with_lock { update!(settings: settings.merge(values.to_h)) } if problems.empty?
+    problems
   end
 
   # --- what the device is told -------------------------------------------

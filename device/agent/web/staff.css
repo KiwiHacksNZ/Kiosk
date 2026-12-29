@@ -111,6 +111,7 @@ input[type="checkbox"] { width: 24px; height: 24px; flex: none; accent-color: #2
 .with-unit input { max-width: 120px; min-width: 0; }
 .checks { display: grid; gap: 4px; }
 .checks label { display: flex; gap: 10px; align-items: center; min-height: 40px; font-weight: 500; overflow-wrap: anywhere; }
+.save-bar { position: sticky; bottom: var(--tabs, 0px); z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 0; background: var(--paper); border-top: 1px solid var(--border); font-weight: 600; color: var(--ink); }
 .note { font-weight: 600; font-size: 14.5px; }
 .note:empty { display: none; }
 @media (max-width: 640px) { .setting { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 25px; } .card { padding: 16px; } .page { gap: 18px; } }

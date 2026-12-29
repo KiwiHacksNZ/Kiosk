@@ -106,7 +106,11 @@ module Kiosk
       end
     end
 
+    # What each page of the staff menu asks for when it opens.
+    STAFF_PAGES = { "status" => "overview", "networks" => "wifi", "settings" => "settings" }.freeze
+
     def staff(request, input)
+      kiosk.staff_page = STAFF_PAGES[request] if STAFF_PAGES.key?(request)
       case request
       when "status" then kiosk.diagnostics
       when "levels" then kiosk.levels
@@ -114,7 +118,7 @@ module Kiosk
         kiosk.adjust(input["name"], input["value"])
         {}
       when "settings" then { settings: kiosk.settings_form }
-      when "set" then { error: kiosk.change_setting(input["key"], input["value"]) }
+      when "save" then kiosk.change_settings(input["changes"])
       when "terminal" then { error: kiosk.open_terminal }
       when "networks" then { networks: System.wifi_networks }
       when "join"

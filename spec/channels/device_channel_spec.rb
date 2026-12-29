@@ -91,7 +91,19 @@ RSpec.describe DeviceChannel, type: :channel do
       expect(kiosk.reload.settings).to eq("volume" => 60)
     end
 
-    it "makes any other setting changed there the kiosk's own" do
+    it "makes settings saved there the kiosk's own together, or not at all" do
+      change = event.merge(action_taken: "setting_changed", detail: nil, settings: { "touch_enabled" => false, "allowed_urls" => "example.com" })
+      expect { perform :staff_event, **change }.to have_broadcasted_to(kiosk).with { |sent| expect(sent["type"]).to eq "state" }.once
+      expect(kiosk.reload.settings).to eq("touch_enabled" => false, "allowed_urls" => [ "example.com" ])
+      expect(AuditEvent.sole.details).to eq("settings" => %w[touch_enabled allowed_urls])
+
+      perform :staff_event, **change, id: SecureRandom.uuid, settings: { "touch_enabled" => true, "volume" => 900, "nonsense" => 1 }
+      expect(transmissions.last["problems"].keys).to eq %w[volume nonsense]
+      expect(kiosk.reload.settings["touch_enabled"]).to be false
+      expect(AuditEvent.count).to eq 1
+    end
+
+    it "still takes one setting at a time from an older kiosk" do
       change = event.merge(action_taken: "setting_changed", setting: "touch_enabled", value: false, detail: nil)
       perform :staff_event, **change
       expect(kiosk.reload.settings).to eq("touch_enabled" => false)

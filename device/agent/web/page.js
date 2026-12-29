@@ -89,66 +89,82 @@ const make = (tag, properties = {}, ...children) => {
   element.append(...children);
   return element;
 };
-// Each gives back the part people use, and a way to read it.
+// Each gives back the parts people use, and a way to read them.
 const controls = {
-  boolean(entry, save) {
+  boolean(entry) {
     const toggle = make("input", { type: "checkbox", className: "switch", checked: entry.value });
     toggle.setAttribute("role", "switch");
-    toggle.onchange = async () => {
-      const wanted = toggle.checked;
-      if (!await save(wanted)) toggle.checked = !wanted;
-    };
-    return [toggle];
+    return [[toggle], () => toggle.checked];
   },
-  select(entry, save) {
+  select(entry) {
     const select = make("select", {}, ...entry.options.map(([value, label]) => new Option(label, value, false, value === entry.value)));
-    select.onchange = () => save(select.value);
-    return [select];
+    return [[select], () => select.value];
   },
-  checks(entry, save) {
-    if (!entry.options.length) return [make("span", { textContent: "None found" })];
+  checks(entry) {
+    if (!entry.options.length) return [[make("span", { textContent: "None found" })], () => entry.value];
     const boxes = entry.options.map(([value]) => make("input", { type: "checkbox", value, checked: entry.value.includes(value) }));
-    boxes.forEach((box) => { box.onchange = () => save(boxes.filter((other) => other.checked).map((other) => other.value)); });
-    return [make("div", { className: "checks" }, ...boxes.map((box, index) => make("label", {}, box, entry.options[index][1])))];
+    return [[make("div", { className: "checks" }, ...boxes.map((box, index) => make("label", {}, box, entry.options[index][1])))],
+      () => boxes.filter((box) => box.checked).map((box) => box.value)];
   },
-  typed(entry, save) {
+  typed(entry) {
     const list = Array.isArray(entry.value), number = entry.type === "integer";
     const input = make(list ? "textarea" : "input", { value: list ? entry.value.join("\n") : entry.value, autocomplete: "off", spellcheck: false });
     if (number) Object.assign(input, { type: "number", min: entry.min, max: entry.max });
-    const button = make("button", { type: "button", className: "button", textContent: "Save" });
-    button.onclick = () => save(number ? input.valueAsNumber : input.value);
-    return number ? [make("span", { className: "with-unit" }, input, entry.unit || "", button)] : [input, button];
+    return [number ? [make("span", { className: "with-unit" }, input, entry.unit || "")] : [input], () => (number ? input.valueAsNumber : input.value)];
   },
 };
 const CONTROL = { boolean: "boolean", choice: "select", camera: "select", screen: "select", cameras: "checks", links: "checks" };
 
+let rows = []; // Every setting shown: how to read it, what is saved, and where to complain.
 const settingRow = (entry) => {
-  const note = make("p", { className: "note" });
-  note.setAttribute("role", "status");
-  const save = async (value) => {
-    note.textContent = "Saving…";
-    const { error } = await staff("set", { key: entry.key, value });
-    note.textContent = error || "Saved.";
-    return !error;
-  };
-  const control = make("div", { className: "setting-control" }, ...controls[CONTROL[entry.type] || "typed"](entry, save));
+  const note = make("p", { className: "note error" });
+  note.setAttribute("role", "alert");
+  const [parts, read] = controls[CONTROL[entry.type] || "typed"](entry);
+  const control = make("div", { className: "setting-control" }, ...parts);
   control.setAttribute("role", "group");
   control.setAttribute("aria-label", entry.label);
-  control.querySelectorAll("button, select, textarea, input:not([type=checkbox]), .switch").forEach((part) => {
-    part.setAttribute("aria-label", part.textContent === "Save" ? `Save ${entry.label}` : entry.label);
-  });
+  control.querySelectorAll("select, textarea, input:not([type=checkbox]), .switch").forEach((part) => part.setAttribute("aria-label", entry.label));
   const about = make("div", {}, make("span", { className: "label", textContent: entry.label }), make("p", { className: "hint", textContent: entry.help || "" }));
   const toggle = entry.type === "boolean";
   (toggle ? about : control).append(note);
+  rows.push({ key: entry.key, read, note, saved: JSON.stringify(read()) });
   return make("div", { className: toggle ? "setting toggle" : "setting" }, about, control);
+};
+const unsaved = () => rows.filter((row) => JSON.stringify(row.read()) !== row.saved);
+const showUnsaved = (message) => {
+  const count = unsaved().length;
+  $("#save-bar").hidden = !count && !message;
+  $("#save-bar p").textContent = message || `${count} ${count === 1 ? "change" : "changes"} not saved`;
+  $("#save-bar .actions").hidden = !count;
 };
 const readSettings = async () => {
   complain($("#settings"));
   const { settings, error } = await staff("settings");
+  if (unsaved().length) return; // Been to another page and back.
   if (error || !settings.length) return complain($("#settings"), error || "None yet. They come from the dashboard once it has been reached.");
+  rows = [];
   $("#sections").replaceChildren(...[...new Set(settings.map((entry) => entry.section))].map((name) =>
     make("section", { className: "card" }, make("h2", { textContent: name }),
       make("div", {}, ...settings.filter((entry) => entry.section === name).map(settingRow)))));
+  showUnsaved();
+};
+const saveSettings = async () => {
+  const changed = unsaved().map((row) => ({ ...row, row, value: row.read() }));
+  rows.forEach((row) => { row.note.textContent = ""; });
+  $("#save").disabled = $("#discard").disabled = true;
+  showUnsaved("Saving…");
+  const { problems = {}, error } = await staff("save", { changes: Object.fromEntries(changed.map(({ key, value }) => [key, value])) })
+    .catch(() => ({ error: "The kiosk did not answer. Try again." }));
+  $("#save").disabled = $("#discard").disabled = false;
+  const wrong = changed.filter(({ key }) => problems[key]);
+  if (error) return showUnsaved(error);
+  if (!wrong.length) {
+    changed.forEach(({ row, value }) => { row.saved = JSON.stringify(value); });
+    return showUnsaved(unsaved().length ? "" : "Saved.");
+  }
+  wrong.forEach(({ key, note }) => { note.textContent = problems[key]; });
+  wrong[0].note.scrollIntoView({ block: "center" });
+  showUnsaved("Nothing was saved. See the message in red.");
 };
 
 const time = (minutes) => `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
@@ -266,8 +282,11 @@ if ($("#overview")) {
   });
   $("#open-drawer").onclick = () => drawer(true);
   $(".scrim").onclick = $(".drawer-close").onclick = () => { drawer(false); $("#open-drawer").focus(); };
-  show("overview");
-  open.overview();
+  show(document.body.dataset.start);
+  open[document.body.dataset.start]();
+  $("#sections").oninput = $("#sections").onchange = () => showUnsaved();
+  $("#save").onclick = saveSettings;
+  $("#discard").onclick = () => { rows = []; readSettings(); };
   // What the battery is doing changes from one moment to the next.
   setInterval(() => { if (!$("#overview").hidden) refresh(); }, 5000);
   document.querySelector("[data-terminal]")?.addEventListener("click", async () => {
@@ -286,7 +305,11 @@ if ($("#overview")) {
   document.querySelectorAll("[data-do]").forEach((button) => {
     button.onclick = async () => { if (await confirmed(button.dataset.confirm, button.textContent)) staff(button.dataset.do); };
   });
-  document.querySelectorAll("[data-home]").forEach((button) => { button.onclick = () => post("/api/home"); });
+  document.querySelectorAll("[data-home]").forEach((button) => {
+    button.onclick = async () => {
+      if (!unsaved().length || await confirmed("Close without saving your changes to the settings?", "Close")) post("/api/home");
+    };
+  });
   $("#join").addEventListener("submit", async (event) => {
     event.preventDefault();
     complain(event.target, "Joining…");

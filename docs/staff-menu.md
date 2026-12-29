@@ -9,7 +9,7 @@ or along the bottom of a small or upright screen:
   left. The time is worked out from what is being used at that moment, so it moves around
 - Joining a different Wi-Fi network, or the same one with a new password. If it does not
   work, the kiosk goes back to the network it had
-- Brightness and volume. Changes take effect at once, with or without a network, and
+- Brightness and volume. These sliders are not part of Settings: changes take effect at once, with or without a network, and
   become that kiosk's own setting on the dashboard once it can be told
 - Testing the touchscreen, trackpad, speakers and cameras. With more than one camera,
   **Show the camera** gives a button for each. Cameras turned off in the settings are
@@ -64,12 +64,17 @@ menu, so press it when somebody is there.
 
 ## Changing settings
 
-What you change becomes that kiosk's own setting on the dashboard, as if set there.
+Change as many as you like, then press **Save**. Nothing happens before that, and
+**Discard** puts them back. They are saved together or not at all: if one is wrong, it
+says which. The screen may go blank for a moment while the browser restarts, then the
+menu opens at Settings again. Changes you have not saved are lost when the menu closes.
+
+What you save becomes that kiosk's own setting on the dashboard, as if set there.
 
 - Switches, numbers, cameras and turning the picture or the camera work with or without
   a network. The dashboard hears of them once it can be reached.
 - Addresses, the launcher, blocked shortcuts and screens are checked by the dashboard, so
-  they need a connection.
+  they need a connection. So does anything saved along with them.
 - The touchscreen, keyboard and trackpad stay on until the menu closes, so you cannot
   lock yourself out of it.
 - To follow the group again, untick the setting on the kiosk's settings page on the

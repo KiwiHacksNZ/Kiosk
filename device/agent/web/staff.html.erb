@@ -12,7 +12,7 @@
   pages = { overview: "Overview", wifi: "Wi-Fi", settings: ("Settings" if kiosk.staff_name), tests: "Tests" }.compact
   title = h(kiosk.state["name"] || "Kiosk")
 -%>
-<body>
+<body data-start="<%= pages.key?(kiosk.staff_page&.to_sym) ? kiosk.staff_page : "overview" %>">
 <div class="shell">
   <header class="topbar">
     <button class="icon-button" id="open-drawer" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"><%= icon.(:menu) %></button>
@@ -99,11 +99,15 @@
       <div class="page-header">
         <div>
           <h1>Settings</h1>
-          <p>For this kiosk only. What you change becomes its own setting on the dashboard too. The touchscreen, keyboard and trackpad stay on until this menu closes, and some changes restart the browser.</p>
+          <p>For this kiosk only. What you change becomes its own setting on the dashboard too. Nothing changes until you press Save, and the screen may then go blank for a moment. The touchscreen, keyboard and trackpad stay on until this menu closes.</p>
         </div>
       </div>
       <p class="error" role="alert"></p>
       <div class="stack" id="sections"></div>
+      <div class="save-bar" id="save-bar" hidden>
+        <p role="status"></p>
+        <div class="actions"><button class="button" id="discard">Discard</button><button class="button primary" id="save">Save</button></div>
+      </div>
     </div>
 
     <div class="page" id="tests" hidden>

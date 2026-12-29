@@ -472,33 +472,44 @@ RSpec.describe Kiosk::Controller, "settings changed in the staff menu" do
 
   def shown(key) = controller.settings_form.find { |entry| entry["key"] == key }["value"]
 
-  it "take effect here at once, and are kept for the dashboard" do
-    expect(controller.change_setting("touch_enabled", false)).to be_nil
-    expect(controller.change_setting("rotation", "180")).to be_nil
+  it "take effect here together, and are kept for the dashboard" do
+    changes = { "touch_enabled" => false, "rotation" => "180" }
+    expect(controller.change_settings(changes)).to eq({})
+    expect(controller).to have_received(:apply).once
     expect([ shown("touch_enabled"), shown("rotation") ]).to eq [ false, "180" ]
-    expect(controller.instance_variable_get(:@staff_log).each.map { |event| event.values_at("action_taken", "setting", "value") })
-      .to eq [ [ "setting_changed", "touch_enabled", false ], [ "setting_changed", "rotation", "180" ] ]
+    expect(controller.instance_variable_get(:@staff_log).each.map { |event| event.values_at("action_taken", "settings") }).to eq [ [ "setting_changed", changes ] ]
   end
 
-  it "are refused when they make no sense" do
+  it "are still known if an older version wrote them down" do
+    controller.instance_variable_get(:@staff_log).add("setting_changed", setting: "rotation", value: "180")
+    expect(controller.send(:with_unsent_changes, controller.state)["settings"]["rotation"]).to eq "180"
+  end
+
+  it "are all refused when one makes no sense" do
     { "touch_enabled" => "yes", "idle_timeout_seconds" => 5, "rotation" => "45; reboot", "unheard_of" => 1 }.each do |key, value|
-      expect(controller.change_setting(key, value)).to be_a(String), key
+      expect(controller.change_settings({ "rotation" => "180", key => value })[:problems]).to match(key => String)
     end
+    [ nil, {}, [ "rotation" ] ].each { |nonsense| expect(controller.change_settings(nonsense)).to include(error: String) }
     expect(controller.instance_variable_get(:@staff_log).each.to_a).to be_empty
+    expect(controller).not_to have_received(:apply)
   end
 
   it "need the dashboard for addresses, and say what it made of them" do
-    expect(controller.change_setting("allowed_urls", "a b")).to include "can't be reached"
+    changes = { "allowed_urls" => "???", "touch_enabled" => false }
+    expect(controller.change_settings(changes)[:problems]).to match("allowed_urls" => include("can't be reached"))
     link = instance_double(Kiosk::ServerLink, connected?: true)
-    allow(link).to receive(:perform) { |_, event| controller.send(:receive, { "type" => "recorded", "id" => event[:id], "problem" => "No good" }) }
+    allow(link).to receive(:perform) { |_, event| controller.send(:receive, { "type" => "recorded", "id" => event[:id], "problems" => { "allowed_urls" => "No good" } }) }
     controller.instance_variable_set(:@link, link)
-    expect(controller.change_setting("allowed_urls", "???")).to eq "No good"
-    expect(shown("allowed_urls")).to eq [ "example.com" ]
+    expect(controller.change_settings(changes)).to eq(problems: { "allowed_urls" => "No good" })
+    expect([ shown("allowed_urls"), shown("touch_enabled") ]).to eq [ [ "example.com" ], true ]
+    allow(link).to receive(:perform) { |_, event| controller.send(:receive, { "type" => "recorded", "id" => event[:id] }) }
+    expect(controller.change_settings(changes)).to eq({})
+    expect(controller).not_to have_received(:apply) # It waits for the dashboard's new state, to restart only once.
   end
 
   it "are out of reach when nobody opened the menu" do
     controller.instance_variable_set(:@staff, nil)
-    expect(controller.change_setting("touch_enabled", false)).to be_a String
+    expect(controller.change_settings({ "touch_enabled" => false })).to include(error: String)
     expect(shown("touch_enabled")).to be true
   end
 
@@ -608,13 +619,13 @@ RSpec.describe Kiosk::LocalServer do
   end
 
   it "offers settings and the terminal in the staff menu only to those who may use them" do
-    kiosk = instance_double(Kiosk::Controller, state: { "name" => "<Desk>" }, staff_name: "Jo", terminal_allowed?: true, connected?: true)
+    kiosk = instance_double(Kiosk::Controller, state: { "name" => "<Desk>" }, staff_name: "Jo", terminal_allowed?: true, connected?: true, staff_page: "settings")
     page = described_class.new(kiosk).send(:render, "staff")
-    expect(page).to include("/staff.css", "<h1>&lt;Desk&gt;</h1>", "Opened by Jo", 'data-show="settings"', "data-terminal")
+    expect(page).to include("/staff.css", "<h1>&lt;Desk&gt;</h1>", "Opened by Jo", 'data-show="settings"', "data-terminal", 'data-start="settings"')
 
     allow(kiosk).to receive_messages(staff_name: nil, terminal_allowed?: false)
     page = described_class.new(kiosk).send(:render, "staff")
-    expect(page).to include('data-show="wifi"')
+    expect(page).to include('data-show="wifi"', 'data-start="overview"')
     expect(page).not_to include('data-show="settings"')
     expect(page).not_to include("data-terminal")
   end
