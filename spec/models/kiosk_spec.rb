@@ -94,9 +94,9 @@ RSpec.describe Kiosk do
       expect(allowed).to include(patterns: [ "example.com/check-in" ], pages: [ "https://example.com/start" ])
     end
 
-    it "keeps to a link's own paths in a launcher, and still opens the link" do
-      link = QuickLink.create!(name: "Desk", url: "https://example.com/start", allowed_urls: [ "example.com/check-in" ])
-      kiosk.update!(settings: { "launcher_link_ids" => [ link.id ] })
+    it "keeps to a preset's own paths in a launcher, and still opens its page" do
+      preset = Preset.create!(name: "Desk", settings: { "home_url" => "https://example.com/start", "allowed_urls" => [ "example.com/check-in" ] })
+      kiosk.update!(settings: { "launcher_link_ids" => [ preset.id ] })
       expect(allowed).to include(patterns: [ "example.com/check-in" ], pages: [ "https://example.com/start" ])
     end
 
@@ -106,8 +106,8 @@ RSpec.describe Kiosk do
       expect(kiosk.state_payload[:settings]).to include("unrestricted" => true)
     end
 
-    it "covers every link in a launcher" do
-      ids = %w[one two].map { |name| QuickLink.create!(name:, url: "https://#{name}.example.com").id }
+    it "covers every preset in a launcher" do
+      ids = %w[one two].map { |name| Preset.create!(name:, settings: { "home_url" => "https://#{name}.example.com" }).id }
       kiosk.update!(settings: { "launcher_link_ids" => ids })
       expect(allowed[:patterns]).to contain_exactly("one.example.com", "two.example.com")
     end

@@ -1,0 +1,9 @@
+<div class="links">
+  <% presets.each do |preset| %>
+    <%= button_to path, method: :patch, params: { preset_id: preset.id }, class: "link-chip", "aria-pressed": target.preset_id == preset.id do %>
+      <span class="dot" style="background: <%= preset.color %>"></span><%= preset.name %>
+    <% end %>
+  <% end %>
+  <% if target.preset_id %><%= button_to "Stop using it", path, method: :patch, params: { preset_id: "" }, class: "button quiet" %><% end %>
+  <% if presets.none? %><p class="muted">No presets yet. <%= link_to "Add one", presets_path %>.</p><% end %>
+</div>

@@ -8,13 +8,14 @@ RSpec.describe SettingDefinition do
   end
 
   it "describes every setting to the kiosk, for its staff menu" do
-    link = QuickLink.create!(name: "Desk", url: "https://example.com")
+    preset = Preset.create!(name: "Desk", settings: { "home_url" => "https://example.com" })
+    Preset.create!(name: "No page", settings: { "touch_enabled" => false })
     kiosk = Kiosk.create!(name: "A", settings: { "rotation" => "180", "touch_enabled" => false })
     form = kiosk.state_payload[:form].index_by { |entry| entry[:key] }
     expect(form.keys).to eq described_class.keys
     expect(form["rotation"]).to include(value: "180", options: include([ "180", "Upside down" ]))
     expect(form["touch_enabled"]).to include(value: false, section: "Input")
-    expect(form["launcher_link_ids"][:options]).to eq [ [ link.id, "Desk" ] ]
+    expect(form["launcher_link_ids"][:options]).to eq [ [ preset.id, "Desk" ] ]
     expect(form["panic_screen_id"][:value]).to eq Screen.built_in("panic").id
     expect(form["volume"]).to include(min: 0, max: 100, unit: "%")
   end

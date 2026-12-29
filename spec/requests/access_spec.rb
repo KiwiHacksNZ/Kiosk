@@ -43,6 +43,32 @@ RSpec.describe "Access", type: :request do
     expect(Command.count).to eq 0
   end
 
+  it "lets operators choose a kiosk's preset, managers a group's, and only admins make them" do
+    preset = Preset.create!(name: "Desk", settings: { "home_url" => "https://example.com" })
+    sign_in_as mine => "operator"
+    patch preset_kiosk_path(my_kiosk), params: { preset_id: preset.id }
+    expect(my_kiosk.reload.preset).to eq preset
+    patch preset_kiosk_path(my_kiosk), params: { preset_id: "" }
+    expect(my_kiosk.reload.preset).to be_nil
+    patch preset_kiosk_path(their_kiosk), params: { preset_id: preset.id }
+    expect(response).to have_http_status(:not_found)
+    patch preset_group_path(mine), params: { preset_id: preset.id }
+    expect(response).to have_http_status(:forbidden)
+
+    sign_in_as mine => "manager"
+    patch preset_group_path(mine), params: { preset_id: preset.id }
+    expect(mine.reload.preset).to eq preset
+    post presets_path, params: { preset: { name: "Mine" } }
+    expect(response).to have_http_status(:forbidden)
+
+    sign_in_as "admin"
+    form = { preset: { name: "Look only", color: "#000000", position: 0 }, settings: { touch_enabled: { inherit: "0", value: "0" }, volume: { inherit: "0", value: "5" } } }
+    post presets_path, params: form
+    expect(Preset.find_by(name: "Look only").settings).to eq("touch_enabled" => false)
+    post presets_path, params: form.deep_merge(settings: { allowed_urls: { inherit: "0", value: "*" } })
+    expect(response).to have_http_status(:unprocessable_content)
+  end
+
   it "lets operators set the brightness and volume, and nothing else that way" do
     sign_in_as mine => "operator"
     patch level_kiosk_path(my_kiosk), params: { level: "volume", value: "35" }

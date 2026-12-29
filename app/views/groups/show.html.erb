@@ -32,9 +32,9 @@
 
 <% if manage %>
   <section class="card">
-    <h2>Quick links</h2>
-    <p class="muted">Choose one to make it the home page for this group. Kiosks with their own home page keep it.</p>
-    <%= render "quick_links/chips", links: @links, target: @group, path: assign_link_group_path(@group) %>
+    <h2>Preset</h2>
+    <p class="muted">Sets up this group in one press. It replaces the group's own values for the same settings. Kiosks with their own values or preset keep them.</p>
+    <%= render "presets/chips", presets: @presets, target: @group, path: preset_group_path(@group) %>
   </section>
   <h2>Group settings</h2>
   <%= render "settings/form", target: @group, url: settings_group_path(@group) %>

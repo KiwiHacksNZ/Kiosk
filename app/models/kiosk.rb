@@ -18,6 +18,7 @@ class Kiosk < ApplicationRecord
   OFFLINE_AFTER = 50.seconds
 
   belongs_to :group, optional: true
+  belongs_to :preset, optional: true
   has_many :commands, dependent: :delete_all
   has_many :captures, dependent: :delete_all
   has_many :audit_events, dependent: :nullify
@@ -26,7 +27,7 @@ class Kiosk < ApplicationRecord
   validates :name, presence: true, length: { maximum: 80 }, uniqueness: { case_sensitive: false }
   validates :mode, inclusion: { in: MODES }
 
-  after_update_commit :push_state, if: -> { saved_changes.keys.intersect?(%w[name group_id settings mode]) }
+  after_update_commit :push_state, if: -> { saved_changes.keys.intersect?(%w[name group_id preset_id settings mode]) }
   after_commit :announce, unless: -> { saved_changes.keys.difference(%w[last_seen_at updated_at telemetry]).empty? }
   after_destroy_commit { DeviceChannel.broadcast_to(self, { type: "removed" }) }
 
@@ -83,15 +84,17 @@ class Kiosk < ApplicationRecord
   def effective(key) = settings.fetch(key.to_s) { inherited(key).first }
 
   def inherited(key)
-    if group&.overrides?(key)
-      [ group.settings[key.to_s], "Group: #{group.name}" ]
+    if preset&.layer&.key?(key.to_s)
+      [ preset.layer[key.to_s], "Preset: #{preset.name}" ]
+    elsif group&.layer&.key?(key.to_s)
+      [ group.layer[key.to_s], "Group: #{group.name}" ]
     else
       [ GlobalSetting.instance.effective(key), "Global default" ]
     end
   end
 
   def effective_settings
-    SettingDefinition.defaults.merge(GlobalSetting.instance.settings, group&.settings || {}, settings)
+    SettingDefinition.defaults.merge(GlobalSetting.instance.settings, group&.layer || {}, preset&.layer || {}, settings)
       .slice(*SettingDefinition.keys)
   end
 
@@ -121,7 +124,7 @@ class Kiosk < ApplicationRecord
 
   def state_payload
     values = effective_settings
-    links = QuickLink.where(id: values["launcher_link_ids"]).ordered.to_a
+    links = Preset.with_home_page.where(id: values["launcher_link_ids"]).ordered.to_a
     screens = SCREENS.to_h { |mode, name| [ mode, screen_for(name, values) ] }
 
     state = {
@@ -140,7 +143,7 @@ class Kiosk < ApplicationRecord
   def push_state = DeviceChannel.broadcast_to(self, { type: "state" })
 
   def self.push_all(scope = all)
-    scope.enrolled.includes(:group).find_each(&:push_state)
+    scope.enrolled.includes(:preset, group: :preset).find_each(&:push_state)
   end
 
   def up_to_date? = applied_revision.present? && applied_revision == state_payload[:revision]
@@ -217,7 +220,7 @@ class Kiosk < ApplicationRecord
   def form_options(definition)
     case definition.type
     when :choice then definition.choices.to_a
-    when :links then QuickLink.ordered.pluck(:id, :name)
+    when :links then Preset.with_home_page.ordered.pluck(:id, :name)
     when :screen then Screen.order(:name).pluck(:id, :name)
     end
   end

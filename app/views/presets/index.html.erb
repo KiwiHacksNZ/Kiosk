@@ -1,0 +1,20 @@
+<% content_for :title, "Presets" %>
+<div class="page-header">
+  <div><h1>Presets</h1><p>Setups to share between kiosks: sites, inactivity and inputs. Editing one changes every kiosk that uses it.</p></div>
+  <%= link_to "Add a preset", new_preset_path, class: "button primary" if current_user.admin? %>
+</div>
+<div class="card flush table-scroll"><table class="stacks">
+  <thead><tr><th>Name</th><th>Opens</th><th>Decides</th><th>Used by</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+    <% @presets.each do |preset| %>
+      <tr>
+        <td><span class="actions"><span class="dot" style="background: <%= preset.color %>"></span><strong><%= preset.name %></strong></span></td>
+        <td data-label="Opens"><%= preset.url || "Whatever the kiosk has" %></td>
+        <td data-label="Decides"><%= preset.settings.keys.map { |key| SettingDefinition.fetch(key).label }.to_sentence.presence || "Nothing yet" %></td>
+        <td data-label="Used by"><%= [ pluralize(preset.groups.size, "group"), pluralize(preset.kiosks.size, "kiosk") ].to_sentence %></td>
+        <td><% if current_user.admin? %><div class="actions"><%= link_to "Edit", edit_preset_path(preset), class: "button" %><%= button_to "Remove", preset_path(preset), method: :delete, class: "button danger", form: { data: { turbo_confirm: "Remove #{preset.name}? Kiosks using it go back to their group's settings." } } %></div><% end %></td>
+      </tr>
+    <% end %>
+    <% if @presets.none? %><tr><td colspan="5">No presets yet.</td></tr><% end %>
+  </tbody>
+</table></div>

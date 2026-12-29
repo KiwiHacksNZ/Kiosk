@@ -21,7 +21,7 @@
         <nav class="nav" aria-label="Main" data-action="click->drawer#close">
           <%= nav_link "Kiosks", root_path, on: %w[kiosks] %>
           <%= nav_link "Groups", groups_path, on: %w[groups] %>
-          <%= nav_link "Quick links", quick_links_path, on: %w[quick_links] %>
+          <%= nav_link "Presets", presets_path, on: %w[presets] %>
           <%= nav_link "Set up a device", installer_path, on: %w[installer] if current_user.can_anywhere?(:manager) %>
           <% if current_user.admin? %>
             <%= nav_link "Screens", screens_path, on: %w[screens] %>
@@ -45,7 +45,7 @@
       <nav class="tabbar" aria-label="Shortcuts">
         <%= nav_link "Kiosks", root_path, on: %w[kiosks] %>
         <%= nav_link "Groups", groups_path, on: %w[groups] %>
-        <%= nav_link "Quick links", quick_links_path, on: %w[quick_links] %>
+        <%= nav_link "Presets", presets_path, on: %w[presets] %>
         <%= nav_link "Activity", activity_path, on: %w[activity] if current_user.admin? %>
       </nav>
     </div>

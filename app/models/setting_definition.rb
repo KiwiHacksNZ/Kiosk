@@ -47,7 +47,7 @@ class SettingDefinition
 
         value.to_s
       when :links
-        QuickLink.where(id: Array(value).reject(&:blank?)).order(:position, :name).ids
+        Preset.with_home_page.where(id: Array(value).reject(&:blank?)).order(:position, :name).ids
       when :screen
         value.present? && Screen.exists?(id: value) ? value : nil
       end
@@ -74,9 +74,9 @@ class SettingDefinition
   define :unrestricted, :boolean, false, "browsing", "Allow any site",
     "People can go anywhere except the blocked sites. Allowed sites then only decides who gets the camera and other permissions."
   define :blocked_urls, :url_list, [], "browsing", "Blocked sites",
-    "One per line, written like allowed sites. These never open, even if they are also allowed. The home page and quick links still do."
+    "One per line, written like allowed sites. These never open, even if they are also allowed. The home page and the launcher's own pages still do."
   define :launcher_link_ids, :links, [], "browsing", "Launcher",
-    "Choose quick links to show a launcher as the home screen. With none chosen, the kiosk opens its home page."
+    "Choose presets to show as buttons on the home screen. Each opens its home page and allows its sites; its other settings are not used. With none chosen, the kiosk opens its home page."
   define :allow_popups, :boolean, false, "browsing", "Allow pop-up windows",
     "Some sign-in pages need one. When off, pop-ups open in the main window instead."
 

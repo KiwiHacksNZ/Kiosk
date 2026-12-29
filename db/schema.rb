@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -70,7 +70,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_000001) do
     t.jsonb "settings", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "preset_id"
     t.index "lower((name)::text)", name: "index_groups_on_lower_name", unique: true
+    t.index ["preset_id"], name: "index_groups_on_preset_id"
   end
 
   create_table "kiosks", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -92,10 +94,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_000001) do
     t.jsonb "hardware", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "preset_id"
     t.index "lower((name)::text)", name: "index_kiosks_on_lower_name", unique: true
     t.index ["device_token_digest"], name: "index_kiosks_on_device_token_digest", unique: true
     t.index ["group_id"], name: "index_kiosks_on_group_id"
     t.index ["pairing_code"], name: "index_kiosks_on_pairing_code", unique: true
+    t.index ["preset_id"], name: "index_kiosks_on_preset_id"
   end
 
   create_table "memberships", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -109,12 +113,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_000001) do
     t.index ["user_id"], name: "index_memberships_on_user_id"
   end
 
-  create_table "quick_links", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "presets", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "name", null: false
-    t.string "url", null: false
-    t.string "allowed_urls", default: [], null: false, array: true
     t.string "color", default: "#76b070", null: false
     t.integer "position", default: 0, null: false
+    t.jsonb "settings", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
   end
@@ -184,7 +187,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_000001) do
   add_foreign_key "commands", "kiosks", on_delete: :cascade
   add_foreign_key "commands", "staff_keys", on_delete: :nullify
   add_foreign_key "commands", "users", on_delete: :nullify
+  add_foreign_key "groups", "presets", on_delete: :nullify
   add_foreign_key "kiosks", "groups", on_delete: :nullify
+  add_foreign_key "kiosks", "presets", on_delete: :nullify
   add_foreign_key "memberships", "groups", on_delete: :cascade
   add_foreign_key "memberships", "users", on_delete: :cascade
   add_foreign_key "staff_keys", "groups", on_delete: :cascade

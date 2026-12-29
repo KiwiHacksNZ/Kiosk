@@ -1,9 +1,0 @@
-<div class="links">
-  <% links.each do |link| %>
-    <%= button_to path, method: :patch, params: { quick_link_id: link.id }, class: "link-chip",
-          "aria-pressed": target.effective(:launcher_link_ids).empty? && target.effective(:home_url) == link.url do %>
-      <span class="dot" style="background: <%= link.color %>"></span><%= link.name %>
-    <% end %>
-  <% end %>
-  <% if links.none? %><p class="muted">No quick links yet. <%= link_to "Add one", quick_links_path %>.</p><% end %>
-</div>

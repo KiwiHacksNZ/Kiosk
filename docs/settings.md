@@ -1,13 +1,14 @@
 # Settings
 
-Every setting can be given in three places. The most specific one wins:
+Every setting can be given in three places. The most specific one wins. A group or kiosk can
+also follow a [preset](dashboard.md#presets-and-the-launcher), which counts just below its own settings:
 
 1. **Global defaults** (admins)
 2. **A group** (its managers)
 3. **One kiosk** (its group's managers)
 
 Each setting shows where its value comes from. Leave it on "inherit" to follow the
-level above. **Reset** on a kiosk clears its own settings; **reset** on a group clears
+level above. **Reset** on a kiosk clears its own settings and preset; **reset** on a group clears
 the settings of every kiosk in it, so that they all follow the group again.
 
 All of these can also be changed for one kiosk in its [staff menu](staff-menu.md).
@@ -22,7 +23,7 @@ Changes reach connected kiosks at once, and the rest when they reconnect.
 | Allowed sites | the home page's domain | Domains or paths. See [Locking to a site](dashboard.md#locking-to-a-site) |
 | Allow any site | Off | Opens everything except the blocked sites. See [Allowing any site](dashboard.md#allowing-any-site) |
 | Blocked sites | none | Domains or paths that never open, even if they are also allowed |
-| Launcher | none | Quick links to show as the home screen, instead of the home page |
+| Launcher | none | Presets to show as buttons on the home screen, instead of the home page |
 | Allow pop-up windows | Off | When off, pop-ups open in the main window. Some sign-in pages need them |
 
 ## Inactivity
@@ -63,7 +64,7 @@ wake it.
 | Cameras to turn off | none | Nothing on the kiosk can use or see these. Others keep working |
 | Microphone | On | |
 | Speakers | On | |
-| Grant site permissions automatically | On | Allowed sites can use the camera, microphone, location and notifications without asking. With **Allow any site** on, only sites listed under Allowed sites, the home page and quick links get this |
+| Grant site permissions automatically | On | Allowed sites can use the camera, microphone, location and notifications without asking. With **Allow any site** on, only sites listed under Allowed sites, the home page and the launcher's pages get this |
 | Volume | 70% | |
 | Brightness | 80% | 5 to 100% |
 | Turn the picture | Normal | Upside down, or a quarter turn either way. For a device mounted upside down or on its side, or folded over. Touch turns with it |

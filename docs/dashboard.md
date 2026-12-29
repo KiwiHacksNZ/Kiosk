@@ -62,25 +62,34 @@ does not act on it hours later. Drivers and updates wait 30 minutes.
 Reload, clear cookies, restart, power off and update can also be sent to a group or
 to every kiosk.
 
-## Quick links and the launcher
+## Presets and the launcher
 
-A quick link is a site worth one click: a name, an address, a colour and any other
-sites it needs. Use one in two ways:
+A preset is a setup to share between kiosks. It can hold anything under **Browsing**,
+**Inactivity** and **Input**: the home page, allowed and blocked sites, when to return
+home, and which inputs work. It never holds screens, cameras, sound or display settings,
+because those differ between devices. Tick only what it should decide.
 
-- **Open it on a kiosk or group.** It becomes the home page, and the kiosk is locked
-  to that site, unless **Allow any site** is on. This replaces any launcher.
-- **Offer several as a launcher.** Tick them under Settings > Browsing > Launcher.
-  The kiosk's home screen becomes a page of buttons, and it is locked to those
-  sites together, plus anything under Allowed sites.
+Admins make presets. Use one in two ways:
 
-A link allows the whole domain of its address, unless you list domains or paths under
-"Lock to these". Then it allows only those and the address itself.
+- **Choose it on a kiosk or group.** That kiosk or group follows it from then on, so
+  editing the preset changes everything that uses it. Choosing one clears the kiosk's or
+  group's own values for the same settings. Anything you set there afterwards wins over
+  the preset. **Stop using it** goes back to the group and global settings.
+- **Offer several as a launcher.** Tick them under Settings > Browsing > Launcher. The
+  home screen becomes a page of buttons, one for each preset's home page, and the kiosk
+  is locked to those sites together, plus anything under Allowed sites. Only the
+  presets' home pages and allowed sites are used here, not their inputs or the rest.
 
-Editing a link updates every launcher that uses it. A kiosk that was *assigned* the
-link keeps the address it was given until you assign it again.
+A preset with a home page also decides the launcher, allowed sites and **Allow any
+site**, even if you leave those unticked: no launcher, that page's own domain, and off.
+Nothing set on a group can then get in its way.
 
-Kiosk is separate from KiwiHacks Nest. To use Nest on a kiosk, add its address as a
-quick link like any other site.
+Presets replace quick links, and each link became a preset. A kiosk that had been given
+a link keeps its address as its own setting. Choose the preset on it to have it follow
+later changes.
+
+Kiosk is separate from KiwiHacks Nest. To use Nest on a kiosk, make a preset with its
+address as the home page, like any other site.
 
 ## Locking to a site
 
@@ -104,7 +113,7 @@ needs listing too. Everything else is refused, including addresses reached by
 redirects or scripts.
 
 **Blocked sites** are written the same way and win over allowed ones, so you can allow
-`example.com` and block `example.com/admin`. The home page, quick links in the launcher
+`example.com` and block `example.com/admin`. The home page, the launcher's own pages
 and screens that are web pages still open even if they are on a blocked site.
 
 ### Allowing any site
@@ -121,7 +130,7 @@ page of links.
   this off.
 - A blocked entry with a `*` inside it stops the page itself, just after it starts to
   load, but not a frame of that site inside another page. Plain domains are stopped in both.
-- Assigning a quick link does not turn this off.
+- Choosing a preset with a home page turns this off, unless the preset turns it on.
 
 A kiosk with older software ignores all of this and stays locked to its allowed sites.
 Update it first.
@@ -166,12 +175,12 @@ admin has to give them a role, for every kiosk or for one group.
 |---|:-:|:-:|:-:|:-:|
 | See kiosks, status and previews | ✓ | ✓ | ✓ | ✓ |
 | Pause, lock, panic, reload, restart, power off | | ✓ | ✓ | ✓ |
-| Open a quick link on a kiosk | | ✓ | ✓ | ✓ |
+| Choose a preset for a kiosk | | ✓ | ✓ | ✓ |
 | Change one kiosk's brightness and volume | | ✓ | ✓ | ✓ |
 | Full screenshots and live camera | | ✓ | ✓ | ✓ |
 | Change settings; add, move and remove kiosks | | | ✓ | ✓ |
 | Open the staff menu, install drivers, update | | | ✓ | ✓ |
-| Links, screens, global defaults, groups, staff keys, people, activity | | | | ✓ |
+| Presets, screens, global defaults, groups, staff keys, people, activity | | | | ✓ |
 
 Viewer and operator can be given for every kiosk or for a group. Manager is for a
 group. Admin covers everything. Addresses in `ADMIN_EMAILS` become admins each time

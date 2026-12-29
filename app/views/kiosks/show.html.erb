@@ -20,9 +20,9 @@
 
       <% if operate %>
         <section class="card">
-          <h2>Quick links</h2>
-          <p class="muted">Choose one to make it this kiosk's home page.</p>
-          <%= render "quick_links/chips", links: @links, target: @kiosk, path: assign_link_kiosk_path(@kiosk) %>
+          <h2>Preset</h2>
+          <p class="muted">Sets up this kiosk in one press. It replaces this kiosk's own values for the same settings.</p>
+          <%= render "presets/chips", presets: @presets, target: @kiosk, path: preset_kiosk_path(@kiosk) %>
         </section>
 
         <section class="card">

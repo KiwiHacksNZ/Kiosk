@@ -1,0 +1,14 @@
+<%= form_with model: @preset, class: "stack" do |form| %>
+  <section class="card">
+    <%= render "layouts/errors", record: @preset %>
+    <% if @preset.setting_errors.any? %><p class="flash alert" role="alert"><%= @preset.setting_errors.to_sentence %></p><% end %>
+    <div class="field"><%= form.label :name %><%= form.text_field :name, required: true, maxlength: 60, placeholder: "Check-in" %></div>
+    <div class="inline">
+      <div class="field"><%= form.label :color, "Colour" %><%= form.color_field :color %></div>
+      <div class="field"><%= form.label :position, "Order" %><%= form.number_field :position, required: true %></div>
+    </div>
+    <p class="hint">Tick only what this preset should decide. Kiosks keep their own value for the rest. With a home page, it also decides the launcher, allowed sites and whether any site can open, even if you leave those unticked.</p>
+  </section>
+  <%= render "settings/fields", target: @preset %>
+  <div class="save-bar"><%= form.submit "Save preset", class: "button primary" %><%= link_to "Cancel", presets_path, class: "button quiet" %></div>
+<% end %>

@@ -52,10 +52,11 @@
       <% when :links %>
         <div class="checks" id="<%= id %>">
           <input type="hidden" name="<%= name %>[value][]" value="">
-          <% QuickLink.ordered.each do |link| %>
+          <% links = Preset.with_home_page.ordered.to_a
+             links.each do |link| %>
             <label><input type="checkbox" name="<%= name %>[value][]" value="<%= link.id %>" <%= "checked" if link.id.in?(value) %>> <%= link.name %></label>
           <% end %>
-          <% if QuickLink.none? %><span class="hint">No quick links yet.</span><% end %>
+          <% if links.empty? %><span class="hint">No presets with a home page yet.</span><% end %>
         </div>
       <% when :screen %>
         <% default = Screen.built_in(key.delete_suffix("_screen_id")) %>

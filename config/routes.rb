@@ -8,7 +8,7 @@ Rails.application.routes.draw do
       patch :settings, action: :update_settings
       patch :mode
       patch :level
-      patch :assign_link
+      patch :preset, action: :assign_preset
       post :code
       post :command
       delete :enrolment, action: :unenroll
@@ -25,13 +25,13 @@ Rails.application.routes.draw do
   resources :groups, only: %i[index show create update destroy] do
     member do
       patch :settings, action: :update_settings
-      patch :assign_link
+      patch :preset, action: :assign_preset
       delete :overrides, action: :reset_overrides
     end
   end
 
   resource :defaults, only: %i[show update]
-  resources :quick_links, path: "links", except: :show
+  resources :presets, except: :show
   resources :screens, except: :show
   resources :staff_keys, path: "staff-keys", only: %i[index create destroy] do
     post :export, on: :member

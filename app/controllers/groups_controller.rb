@@ -20,7 +20,7 @@ class GroupsController < ApplicationController
 
   def show
     @kiosks = @group.kiosks.ordered
-    @links = QuickLink.ordered
+    @presets = Preset.ordered
   end
 
   def update
@@ -58,18 +58,18 @@ class GroupsController < ApplicationController
   # it again. The group's own settings stay.
   def reset_overrides
     authorize! :manager, @group
-    changed = @group.kiosks.where.not(settings: {}).to_a
-    changed.each { |kiosk| kiosk.update!(settings: {}) }
+    changed = @group.kiosks.where.not(settings: {}).or(@group.kiosks.where.not(preset: nil)).to_a
+    changed.each { |kiosk| kiosk.update!(settings: {}, preset: nil) }
     audit "group.kiosks_reset", group: @group, kiosks: changed.map(&:name)
     redirect_to @group, notice: "#{helpers.pluralize(changed.size, 'kiosk')} reset to this group's settings.", status: :see_other
   end
 
-  def assign_link
+  def assign_preset
     authorize! :manager, @group
-    link = QuickLink.find(params[:quick_link_id])
-    link.assign_to!(@group)
-    audit "group.link_assigned", group: @group, link: link.name
-    redirect_to @group, notice: "#{@group.name} is opening #{link.name}.", status: :see_other
+    preset = Preset.find(params[:preset_id]) if params[:preset_id].present?
+    preset ? preset.apply_to!(@group) : @group.update!(preset: nil)
+    audit "group.preset_changed", group: @group, preset: preset&.name
+    redirect_to @group, notice: preset ? "#{@group.name} is using #{preset.name}." : "#{@group.name} no longer uses a preset.", status: :see_other
   end
 
   private

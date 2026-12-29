@@ -6,8 +6,8 @@ A dashboard for running touchscreen kiosks, and the software that turns a Debian
 - **Panic.** One button switches off every input and shows a shut-down screen.
   The dashboard says "Shutting down" until each kiosk confirms it has happened.
 - **Locked browsing** to a domain or a path, with wildcards, a list of blocked
-  sites for kiosks that may go anywhere, one-click quick links and a launcher for
-  several sites.
+  sites for kiosks that may go anywhere, and a launcher for several sites.
+- **Presets** to share sites and input settings between kiosks.
 - **No plugging in.** USB keyboards, mice and devices pretending to be them do
   nothing unless allowed in settings. Shortcuts such as Ctrl+W and Alt+F4 never
   reach the browser, and the list can be changed.

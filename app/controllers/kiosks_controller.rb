@@ -2,9 +2,8 @@ class KiosksController < ApplicationController
   before_action :find_kiosk, except: %i[index new create]
 
   def index
-    @kiosks = current_user.kiosks_at(:viewer).includes(:group).ordered.to_a
+    @kiosks = current_user.kiosks_at(:viewer).includes(:preset, group: :preset).ordered.to_a
     @groups = current_user.groups_at(:viewer).order(:name)
-    @links = QuickLink.ordered
   end
 
   def new
@@ -26,7 +25,7 @@ class KiosksController < ApplicationController
   end
 
   def show
-    @links = QuickLink.ordered
+    @presets = Preset.ordered
     @commands = @kiosk.commands.order(created_at: :desc).limit(8)
     @events = @kiosk.audit_events.recent.limit(8)
   end
@@ -78,7 +77,7 @@ class KiosksController < ApplicationController
 
   def reset_overrides
     authorize! :manager, @kiosk.group
-    @kiosk.update!(settings: {})
+    @kiosk.update!(settings: {}, preset: nil)
     audit "kiosk.settings_reset", kiosk: @kiosk
     redirect_to settings_kiosk_path(@kiosk), notice: "#{@kiosk.name} now follows its group and the global defaults.", status: :see_other
   end
@@ -106,12 +105,12 @@ class KiosksController < ApplicationController
     end
   end
 
-  def assign_link
+  def assign_preset
     authorize! :operator, @kiosk.group
-    link = QuickLink.find(params[:quick_link_id])
-    link.assign_to!(@kiosk)
-    audit "kiosk.link_assigned", kiosk: @kiosk, link: link.name
-    redirect_back_or_to @kiosk, notice: "#{@kiosk.name} is opening #{link.name}.", status: :see_other
+    preset = Preset.find(params[:preset_id]) if params[:preset_id].present?
+    preset ? preset.apply_to!(@kiosk) : @kiosk.update!(preset: nil)
+    audit "kiosk.preset_changed", kiosk: @kiosk, preset: preset&.name
+    redirect_back_or_to @kiosk, notice: preset ? "#{@kiosk.name} is using #{preset.name}." : "#{@kiosk.name} no longer uses a preset.", status: :see_other
   end
 
   def code

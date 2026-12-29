@@ -1,0 +1,11 @@
+<%# Every setting that `target` can hold, for use inside a form. %>
+<% SettingDefinition::SECTIONS.each do |section, title| %>
+  <% definitions = SettingDefinition.in_section(section).select { |definition| target.takes?(definition) } %>
+  <% next if definitions.empty? %>
+  <section class="card" style="gap: 4px">
+    <h2><%= title %></h2>
+    <% definitions.each do |definition| %>
+      <%= render "settings/setting", target:, definition: %>
+    <% end %>
+  </section>
+<% end %>

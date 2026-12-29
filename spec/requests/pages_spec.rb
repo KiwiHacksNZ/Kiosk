@@ -3,7 +3,7 @@ require "rails_helper"
 # Every page, for each kind of person, with a fleet in a mix of states.
 RSpec.describe "Pages", type: :request do
   let!(:group) { Group.create!(name: "Foyer") }
-  let!(:link) { QuickLink.create!(name: "Check-in", url: "https://example.com/in") }
+  let!(:preset) { Preset.create!(name: "Check-in", settings: { "home_url" => "https://example.com/in" }) }
   let!(:waiting) { Kiosk.create!(name: "Waiting", group:).tap(&:issue_code!) }
   let!(:online) do
     Kiosk.create!(name: "Online", group:, mode: "panic", applied_mode: "panic", device_token_digest: "x", connected_at: Time.current,
@@ -16,7 +16,7 @@ RSpec.describe "Pages", type: :request do
 
   def paths
     screen = Screen.built_in("panic")
-    [ root_path, new_kiosk_path, groups_path, group_path(group), quick_links_path, new_quick_link_path, edit_quick_link_path(link),
+    [ root_path, new_kiosk_path, groups_path, group_path(group), presets_path, new_preset_path, edit_preset_path(preset),
       screens_path, new_screen_path, edit_screen_path(screen), defaults_path, users_path, activity_path, installer_path ] +
       [ waiting, online, unreached ].flat_map do |kiosk|
         [ kiosk_path(kiosk), settings_kiosk_path(kiosk), edit_kiosk_path(kiosk), live_kiosk_path(kiosk), camera_kiosk_path(kiosk) ]
